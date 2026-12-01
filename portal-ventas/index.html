@@ -2062,6 +2062,28 @@ function fdzPor(v) {
 }
 const esFdz = v => !!fdzPor(v);
 // Meta mensual de instalación (total) del maestro; si no hay maestro, 700.
+const META_LIM_DEF = { '2026-12': 900 }; // metas acordadas que no vienen en el maestro
+function metaLimitesInfo(mes = EMI.mes) {
+  const m = Number((EMI.cfg && EMI.cfg.metasLimites || {})[mes]) || META_LIM_DEF[mes];
+  return m > 0 ? { meta: m, fuente: 'fijada' } : { meta: metaMensual(), fuente: maeActive() && maeActive().metas ? 'maestro' : 'defecto' };
+}
+const LIMMETA = { edit: false, msg: '' };
+async function guardarMetaLimites(mes, valor) {
+  const n = Math.round(Number(String(valor).replace(/\D/g, '')));
+  if (!(n > 0)) { LIMMETA.msg = 'Escribe la meta en RGU, por ejemplo 900.'; refrescarLimites(); return; }
+  const cfg = JSON.parse(JSON.stringify(EMI.cfg || {})); cfg.metasLimites = { ...(cfg.metasLimites || {}), [mes]: n };
+  try { if (COB.db) await COB.db.doc('config/listas').set(cfg); EMI.cfg = cfg; LIMMETA.edit = false; LIMMETA.msg = ''; toast(`Meta de ${mesLabel(mes).toLowerCase()}: ${fmt(n)} RGU`); }
+  catch (e) { LIMMETA.msg = 'No se pudo guardar. Solo un administrador puede cambiar la meta.'; }
+  refrescarLimites();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-limmeta]'); if (!t) return;
+  e.stopPropagation(); const a = t.dataset.limmeta;
+  if (a === 'editar') { LIMMETA.edit = true; refrescarLimites(); setTimeout(() => $('#limMetaIn')?.focus(), 30); }
+  else if (a === 'cancelar') { LIMMETA.edit = false; LIMMETA.msg = ''; refrescarLimites(); }
+  else if (a === 'guardar') guardarMetaLimites(EMI.mes, ($('#limMetaIn') || {}).value);
+});
+document.addEventListener('keydown', e => { if (e.target && e.target.id === 'limMetaIn' && e.key === 'Enter') { e.preventDefault(); guardarMetaLimites(EMI.mes, e.target.value); } });
 function metaMensual() { const A = maeActive(), M = A && A.metas; const t = (M && M.instalada || []).find(x => norm(x.plaza).includes('total')); return t && t.meta ? t.meta : 700; }
 // Mes en que la venta quedó instalada: la fecha "instalado" de la planilla, si no la del maestro, y si no el mes de emisión.
 function mesInstalada(v) {
@@ -2125,7 +2147,7 @@ function limitesDetalleHTML(inst, X) {
     </div></details>`;
 }
 function limitesDe(inst, emit = []) {
-  const meta = metaMensual(), rg = a => a.reduce((t, v) => t + (Number(v.cantidad) || 0), 0), totInst = rg(inst);
+  const meta = metaLimitesInfo().meta, rg = a => a.reduce((t, v) => t + (Number(v.cantidad) || 0), 0), totInst = rg(inst);
   return Object.fromEntries(Object.entries(LIMITES).map(([k, L]) => { const f = k === 'cuest' ? esCuest : esFdz, arr = inst.filter(f), r = rg(arr), tope = Math.floor(meta * L.pct);
     const pend = rg(emit.filter(v => !esRemision(v) && f(v) && ['', 'REAGENDADO', 'EN EJECUCION', 'SIN AGENDA'].includes(v.inst || '')));
     const pendV = emit.filter(v => !esRemision(v) && f(v) && ['', 'REAGENDADO', 'EN EJECUCION', 'SIN AGENDA'].includes(v.inst || '')).length;
@@ -2143,7 +2165,7 @@ function limitesCard(list, filtrable) {
   const tot = X.cuest;
   return `<div class="card" id="limCard"><div class="card-h"><div><h3>Límites del mes · ${mesLabel(EMI.mes).toLowerCase()}</h3><p>${porV
       ? `Por venta instalada: % de las ${fmt(tot.totV)} ventas instaladas en el mes (${fmt(tot.totInst)} RGU) · VTR mide el límite en RGU sobre la meta de ${fmt(tot.meta)}`
-      : `Sobre la meta mensual de ${fmt(tot.meta)} RGU instalados (llevas ${fmt(tot.totInst)} instalados)`} · cuestionarios hasta ${Math.round(LIMITES.cuest.pct * 100)}% y fuera de zona hasta ${Math.round(LIMITES.fdz.pct * 100)}%${filtrable ? ' · toca uno para ver esas ventas' : ''}</p></div>${sel}</div>
+      : `Sobre la meta de ${fmt(tot.meta)} RGU instalados de ${esc(mesLabel(EMI.mes).toLowerCase())} (llevas ${fmt(tot.totInst)} instalados)`} · cuestionarios hasta ${Math.round(LIMITES.cuest.pct * 100)}% y fuera de zona hasta ${Math.round(LIMITES.fdz.pct * 100)}%${filtrable ? ' · toca uno para ver esas ventas' : ''}</p></div>${sel}</div>
     <div class="lim-grid">${Object.entries(X).map(([k, x]) => { const uso = porV ? x.usoV : x.uso; return `<${filtrable ? `button type="button" data-lim="${k}" aria-pressed="${EMI.lim === k}"` : 'div'} class="lim" style="--t:${tone(uso)}">
       <span class="lim-h"><b>${x.l}</b><span class="lim-pct">${porV ? pctTx(x.pctV) : pctTx(x.pctMeta)}<small> ${porV ? `de ${fmt(x.totV)} ventas` : `de ${fmt(x.meta)}`}</small></span></span>
       <span class="lim-bar" aria-hidden="true"><i style="width:${Math.min(100, uso * 100)}%"></i></span>
@@ -2151,6 +2173,10 @@ function limitesCard(list, filtrable) {
         ? `<span class="lim-s"><span><b>${fmt(x.n)} de ${fmt(x.totV)} ventas instaladas</b> (límite ${Math.round(x.pct * 100)}%)</span><span>En RGU: <b style="color:${x.uso >= 1 ? 'var(--crit)' : 'var(--fg)'}">${fmt(x.rgu)} de ${fmt(x.tope)}</b></span></span>`
         : `<span class="lim-s"><span><b>${fmt(x.rgu)} de ${fmt(x.tope)} RGU instalados</b> permitidos (${Math.round(x.pct * 100)}% de ${fmt(x.meta)})</span><span>${x.uso >= 1 ? `<b style="color:var(--crit)">Pasado por ${fmt(x.rgu - x.tope)} RGU</b>` : `Quedan <b>${fmt(x.tope - x.rgu)} RGU</b>`}</span></span>`}
       <span class="sub"><b style="color:var(--fg)">${fmt(x.ingresadas)} ${pl(x.ingresadas, 'ingresada', 'ingresadas')} este mes</b>${x.reing ? ` (${fmt(x.reing)} ${pl(x.reing, 'reingreso', 'reingresos')}, no ${pl(x.reing, 'suma', 'suman')} al límite)` : ''}${x.sinMarca ? ` · <b style="color:var(--warn)">${fmt(x.sinMarca)} de comunas del sur todavía sin la marca (se marcan desde Alertas)</b>` : ''} · ${fmt(x.n)} ${pl(x.n, 'instalada', 'instaladas')} (${fmt(x.rgu)} RGU)${porV ? (x.pendV ? ` · <b style="color:var(--warn)">+${fmt(x.pendV)} ${pl(x.pendV, 'venta', 'ventas')} por instalar</b> que se sumarían` : '') : (x.pend ? ` · <b style="color:var(--warn)">+${fmt(x.pend)} RGU por instalar</b> que se sumarían` : '')} · ${esc(x.d)}</span></${filtrable ? 'button' : 'div'}>`; }).join('')}</div>
+    ${(() => { const I = metaLimitesInfo(), fu = { fijada: 'fijada por administración', maestro: 'meta total de instalación del maestro', defecto: 'valor por defecto, sin meta en el maestro' }[I.fuente];
+      return `<div class="note" style="margin:10px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">Meta para los límites de ${esc(mesLabel(EMI.mes).toLowerCase())}: <b style="color:var(--fg)">${fmt(I.meta)} RGU</b> (${fu}) · topes: cuestionarios ${fmt(Math.floor(I.meta * LIMITES.cuest.pct))} RGU y fuera de zona ${fmt(Math.floor(I.meta * LIMITES.fdz.pct))} RGU
+        ${esAdmin() ? (LIMMETA.edit ? `<input class="input mini" id="limMetaIn" inputmode="numeric" value="${I.meta}" aria-label="Nueva meta en RGU" style="width:90px"><button type="button" class="btn sm primary" data-limmeta="guardar">Guardar</button><button type="button" class="btn sm ghost" data-limmeta="cancelar">Cancelar</button>` : `<button type="button" class="btn sm ghost" data-limmeta="editar">Cambiar meta</button>`) : ''}
+        ${LIMMETA.msg ? `<span style="color:var(--crit)">${esc(LIMMETA.msg)}</span>` : ''}</div>`; })()}
     <p class="note" style="margin:10px 0 0">Cuenta las ventas <b>instaladas</b> en el mes (también las de arrastre de meses anteriores que se instalaron este mes), sin remisiones; <b>Por RGU</b> suma sus productos contra la meta, como lo mide VTR, y <b>Por venta</b> cuenta cada venta una vez contra el total de ventas instaladas. "Por instalar" son las ingresadas que todavía no se instalan. Cuestionario: dice "cuestionario" en comentarios. Fuera de zona: comuna desde Rancagua al sur (O'Higgins a Magallanes), o marcada "fuera de zona" en comentarios. Toda venta de una comuna del sur queda marcada fuera de zona al guardarla.</p>${limitesDetalleHTML(inst, X)}</div>`;
 }
 const DASH = { vista: (() => { try { return localStorage.getItem('vp-dash-vista') || 'rgu'; } catch (e) { return 'rgu'; } })() };
@@ -3454,8 +3480,8 @@ async function emiRunImport(nuevas, actualizar = []) {
   const cola = [...nuevas, ...actualizar];
   await Promise.all(Array.from({ length: Math.min(6, cola.length) }, async () => { while (cola.length) await guardar(cola.shift()); }));
   if (COB.db && COB.user && await COB.user.canEdit().catch(() => false)) {
-    try { await COB.db.doc('config/listas').set(emiBuildConfig(I.wb, [...nuevas, ...emiAll()])); } catch (e) { /* listas opcionales */ }
-  } else if (!COB.db) EMI.cfg = emiBuildConfig(I.wb, [...nuevas, ...emiAll()]);
+    try { await COB.db.doc('config/listas').set({ ...(EMI.cfg || {}), ...emiBuildConfig(I.wb, [...nuevas, ...emiAll()]) }); } catch (e) { /* listas opcionales */ }
+  } else if (!COB.db) EMI.cfg = { ...(EMI.cfg || {}), ...emiBuildConfig(I.wb, [...nuevas, ...emiAll()]) };
   const err = I.progreso.err;
   toast(err ? `Importación terminada con ${err} ventas sin guardar. Vuelve a importar para reintentarlas.` : [nuevas.length ? `${fmt(nuevas.length)} ventas importadas` : '', actualizar.length ? `${fmt(actualizar.length)} actualizadas desde la planilla` : ''].filter(Boolean).join(' · '), err ? 'alertc' : 'checkc');
   const mes = [...nuevas, ...actualizar.map(x => x.v)].map(v => v.mes).filter(Boolean).sort().pop(); // al terminar, muestra el mes más reciente importado
