@@ -638,6 +638,12 @@ button.lim { cursor: pointer; } button.lim[aria-pressed="true"] { border-color: 
 .lim-bar { height: 8px; border-radius: 99px; background: var(--panel); overflow: hidden; } .lim-bar i { display: block; height: 100%; border-radius: inherit; background: var(--t); }
 .lim-s { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--fg-2); }
 @media (max-width: 760px) { .lim-grid { grid-template-columns: minmax(0, 1fr); } }
+.prod-sup { cursor: pointer; } .prod-sup:hover { background: var(--panel-2); }
+.prod-sup td:first-child b { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+.prod-sup .car { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--panel-2); font-size: 11px; transition: transform .2s; }
+.prod-ej td:first-child { padding-left: 42px; color: var(--fg-2); }
+.prod-top { background: color-mix(in srgb, var(--warn) 22%, transparent); border-radius: 6px; padding: 1px 8px; }
+.dash-mes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .dash-vista { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -6px 0 14px; }
 .sb-hero { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
 .sb-gauge { position: relative; width: 132px; height: 132px; }
@@ -2145,8 +2151,44 @@ function renderLimDash() {
   const list = emiMes().filter(v => state.brand === 'todas' || v.marca === state.brand);
   box.innerHTML = list.length ? limitesCard(list, false).replace('id="limCard"', '') : '';
 }
+// Dashboard por mes: cada mes usa el último maestro subido con datos de ese mes (no se suman meses).
+const mesCorte = c => String(c.hasta || c.id || '').slice(0, 7);
+function maeMeses() { const m = new Map(); MAE.cortes.forEach(c => m.set(mesCorte(c), c)); return m; }
+function maeDash() {
+  if (MAE.local) return MAE.local;
+  const c = DASH.mes && maeMeses().get(DASH.mes);
+  if (c) { if (MAE.rows[c.id]) return { ...c, rows: MAE.rows[c.id] }; maeLoadRows(c.id); }
+  return maeActive();
+}
+// Productividad: RGU (o pedidos) del maestro por estado, agrupados por supervisor y ejecutivo según la planilla.
+const PROD = { open: new Set() };
+function maeProductividad(A, rows, porRgu) {
+  const C = maeCruce(A), info = new Map(C.filas.map(f => [f.p[MI.pedido], f.v])), sup = new Map();
+  rows.forEach(p => {
+    const v = info.get(p[MI.pedido]), sn = v ? (supFix(v.supervisor) || 'Sin supervisor en la planilla') : 'No está en la planilla';
+    const en = v ? String(v.ejecutivo || '').replace(/\s+/g, ' ').trim() || 'Sin ejecutivo' : 'Sin ejecutivo', w = porRgu ? p[MI.rgu] : 1;
+    const k = p[MI.estado] === 'Completada' ? 'co' : p[MI.estado] === 'Cancelado' ? 'ca' : 'ab';
+    const S = sup.get(nameKey(sn)) || sup.set(nameKey(sn), { n: sn, ab: 0, ca: 0, co: 0, t: 0, ej: new Map() }).get(nameKey(sn));
+    const E = S.ej.get(nameKey(en)) || S.ej.set(nameKey(en), { n: en, ab: 0, ca: 0, co: 0, t: 0 }).get(nameKey(en));
+    S[k] += w; S.t += w; E[k] += w; E.t += w;
+  });
+  return [...sup.values()].map(x => ({ ...x, ej: [...x.ej.values()].sort((a, b) => b.co - a.co || b.t - a.t) })).sort((a, b) => b.t - a.t);
+}
+function prodCardHTML(A, rows, porRgu, U) {
+  if (!EMI.loaded) return '';
+  const P = maeProductividad(A, rows, porRgu), top = [...P].sort((a, b) => b.co - a.co).slice(0, 3).map(x => x.n);
+  const T = P.reduce((t, x) => ({ ab: t.ab + x.ab, ca: t.ca + x.ca, co: t.co + x.co, t: t.t + x.t }), { ab: 0, ca: 0, co: 0, t: 0 });
+  const celdas = x => `<td class="num">${x.ab ? fmt(x.ab) : ''}</td><td class="num">${x.ca ? fmt(x.ca) : ''}</td>`;
+  return `<div class="card" id="prodCard"><div class="card-h"><div><h3>Productividad por ejecutivo</h3><p>${U} del maestro por estado · supervisor y ejecutivo según la planilla · toca un supervisor para ver a sus ejecutivos</p></div><button type="button" class="btn sm" data-maexls>${ic('download')}Descargar Excel</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Supervisor · ejecutivo</th><th>Abierto</th><th>Cancelado</th><th>Completada</th><th>Total</th><th>% completada</th></tr></thead><tbody>
+    ${P.map((x, i) => { const open = PROD.open.has(x.n); return `<tr class="prod-sup" data-psup="${esc(x.n)}" aria-expanded="${open}" tabindex="0"><td><b><span class="car" aria-hidden="true">${open ? '−' : '+'}</span>${esc(x.n)}</b></td>${celdas(x)}<td class="num"><b class="${top.includes(x.n) && x.co ? 'prod-top' : ''}">${fmt(x.co)}</b></td><td class="num"><b>${fmt(x.t)}</b></td><td class="num">${pctTxt(x.co, x.t)}</td></tr>
+      ${x.ej.map(e => `<tr class="prod-ej" data-of="${esc(x.n)}" ${open ? '' : 'hidden'}><td>${esc(e.n)}</td>${celdas(e)}<td class="num">${e.co ? fmt(e.co) : ''}</td><td class="num">${fmt(e.t)}</td><td class="num">${pctTxt(e.co, e.t)}</td></tr>`).join('')}`; }).join('')}
+    <tr style="cursor:default;background:var(--panel-2)"><td><b>Total general</b></td><td class="num"><b>${fmt(T.ab)}</b></td><td class="num"><b>${fmt(T.ca)}</b></td><td class="num"><b>${fmt(T.co)}</b></td><td class="num"><b>${fmt(T.t)}</b></td><td class="num"><b>${pctTxt(T.co, T.t)}</b></td></tr>
+    </tbody></table></div></div>`;
+}
 function viewDashboardReal(el) {
-  const A = maeActive(), rows = maeFilter(A.rows), S = maeStats(rows), SA = maeStats(A.rows);
+  const A = maeDash(), rows = maeFilter(A.rows), S = maeStats(rows), SA = maeStats(A.rows);
+  const MM = maeMeses(), mesHoy = isoOf(new Date()).slice(0, 7), mesA = mesCorte(A), meses = [...new Set([mesHoy, ...MM.keys()])].sort().reverse();
   const name = USER.first || '';
   const hour = new Date().getHours(), saludo = hour < 12 ? 'Buenos días' : hour < 20 ? 'Buenas tardes' : 'Buenas noches';
   const M = A.metas, dias = M && M.dias || {};
@@ -2160,7 +2202,9 @@ function viewDashboardReal(el) {
   const regs = Object.entries(S.region).map(([r, v]) => [r, dashK(v, porRgu)]).sort((a, b) => b[1].tot - a[1].tot);
   el.innerHTML = `
   <div class="hello">
-    <div><h2>${saludo}${name ? `, <span>${esc(name)}</span>` : ''}</h2><p>Maestro VTR/Claro · datos hasta el ${fmtFecha(A.hasta)} · ${esc(A.archivo)}${A.soloVista ? ' · <b style="color:var(--warn)">solo en esta pantalla, no guardado</b>' : ''}</p></div>
+    <div><h2>${saludo}${name ? `, <span>${esc(name)}</span>` : ''}</h2><p>Maestro VTR/Claro de <b>${esc(mesLabel(mesA).toLowerCase())}</b> · datos hasta el ${fmtFecha(A.hasta)} · ${esc(A.archivo)}${A.soloVista ? ' · <b style="color:var(--warn)">solo en esta pantalla, no guardado</b>' : ''}</p>
+      ${MAE.local ? '' : `<div class="dash-mes" style="margin-top:8px"><label for="dashMes" class="note">Mes</label><select class="input" id="dashMes" style="height:36px;width:auto">${meses.map(m => `<option value="${m}" ${m === mesA ? 'selected' : ''} ${MM.has(m) ? '' : 'disabled'}>${mesLabel(m)}${MM.has(m) ? '' : ' · sin maestro aún'}</option>`).join('')}</select></div>`}
+      ${!MAE.local && !MM.has(mesHoy) && mesA !== mesHoy ? `<p class="note" style="margin-top:6px;color:var(--warn)">Aún no se sube el maestro de ${esc(mesLabel(mesHoy).toLowerCase())}: se muestra ${esc(mesLabel(mesA).toLowerCase())}. Al subirlo, el Dashboard parte de cero en ${esc(mesLabel(mesHoy).toLowerCase())} y ${esc(mesLabel(mesA).toLowerCase())} queda en el selector.</p>` : ''}</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="demo-note" style="border-style:solid;border-color:rgba(34,197,94,.45)"><i class="pulse-dot"></i>Datos de ejemplo</span>${maeUploadBtn()}</div>
   </div>
   <div class="dash-vista"><div class="seg" role="tablist" aria-label="Contar por"><button type="button" role="tab" data-dashv="rgu" aria-pressed="${porRgu}" aria-selected="${porRgu}">Por RGU</button><button type="button" role="tab" data-dashv="cli" aria-pressed="${!porRgu}" aria-selected="${!porRgu}">Por cliente</button></div>
@@ -2178,9 +2222,10 @@ function viewDashboardReal(el) {
   <div id="limDash"></div>
   ${M && (M.instalada.length || M.emision.length) ? `<div class="card">
     <div class="card-h"><div><h3>Avance de metas por plaza</h3><p>${porRgu ? '' : 'Las metas son en RGU · '}${dias.mes ? `Día hábil ${dias.reales} de ${dias.mes} · quedan ${dias.restantes}` : 'Metas de la hoja dinámica'}${state.brand !== 'todas' ? ' · las metas son del total NovaVentas (VTR + Claro)' : ''}</p></div><button type="button" class="btn sm" id="maeXls" title="Metas por plaza y el maestro compilado con la planilla (supervisor, ejecutivo, RUT, teléfono, estado)">${ic('download')}Descargar Excel</button></div>
-    ${(() => { if (!EMI.loaded) return ''; const C = maeCruce(); return C ? `<p class="note" style="margin:-4px 0 14px">Cruce con la planilla: <b>${fmt(C.ped)}</b> pedidos por N° de pedido · <b style="color:${C.rut ? 'var(--warn)' : 'inherit'}">${fmt(C.rut)}</b> encontrados por RUT del cliente (pedido distinto en la planilla) · <b style="color:${C.no ? 'var(--crit)' : 'inherit'}">${fmt(C.no)}</b> no están en la planilla · ${fmt(C.sinMaestro.length)} ventas del mes en la planilla que no están en el maestro. El Excel trae todo compilado, sin #N/D, y una hoja "Revisar" con los que no calzaron por pedido.</p>` : ''; })()}
+    ${(() => { if (!EMI.loaded) return ''; const C = maeCruce(A); return C ? `<p class="note" style="margin:-4px 0 14px">Cruce con la planilla: <b>${fmt(C.ped)}</b> pedidos por N° de pedido · <b style="color:${C.rut ? 'var(--warn)' : 'inherit'}">${fmt(C.rut)}</b> encontrados por RUT del cliente (pedido distinto en la planilla) · <b style="color:${C.no ? 'var(--crit)' : 'inherit'}">${fmt(C.no)}</b> no están en la planilla · ${fmt(C.sinMaestro.length)} ventas del mes en la planilla que no están en el maestro. El Excel trae todo compilado, sin #N/D, y una hoja "Revisar" con los que no calzaron por pedido.</p>` : ''; })()}
     <div style="display:grid;gap:18px">${[['Instalación', M.instalada, 'inst'], ['Emisión (brutas)', M.emision, 'brutas']].filter(x => x[1].length).map(([t, list, k]) => maeMetaTable(t, list, k, A.rows, dias)).join('')}</div>
   </div>` : ''}
+  ${prodCardHTML(A, rows, porRgu, U)}
   <div class="card" id="cobDash"></div>
   <div class="grid-2">
     <div class="card"><div class="card-h"><div><h3>Ingreso diario</h3><p>${porRgu ? 'RGU brutas' : 'Clientes (pedidos) brutos'} por fecha de creación${lastD ? ` · último día con ingreso: ${fmtFecha(lastD)}` : ''}</p></div>
@@ -2200,6 +2245,10 @@ function viewDashboardReal(el) {
   countUp(el); bindMaeUpload(el);
   emiInit(); renderLimDash();
   $('#maeXls', el)?.addEventListener('click', maeCompiladoExcel);
+  $$('[data-maexls]', el).forEach(b => b.addEventListener('click', maeCompiladoExcel));
+  $('#dashMes', el)?.addEventListener('change', e => { DASH.mes = e.target.value; viewDashboardReal(el); });
+  $$('.prod-sup', el).forEach(tr => { const t = () => { const n = tr.dataset.psup, open = !PROD.open.has(n); open ? PROD.open.add(n) : PROD.open.delete(n); tr.setAttribute('aria-expanded', String(open)); $('.car', tr).textContent = open ? '−' : '+'; $$('.prod-ej', el).filter(r => r.dataset.of === n).forEach(r => { r.hidden = !open; }); };
+    tr.addEventListener('click', t); tr.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t(); } }); });
   $$('[data-dashv]', el).forEach(b => b.addEventListener('click', () => { DASH.vista = b.dataset.dashv; try { localStorage.setItem('vp-dash-vista', DASH.vista); } catch (e) { /* sin almacenamiento */ } viewDashboardReal(el); }));
   drawMaeDaily(S, porRgu);
   cobInit(); renderCobDash();
@@ -2213,8 +2262,8 @@ function maeMetaCalc(list, key, rows, dias) {
 }
 // Cruce maestro ↔ planilla: cada pedido del maestro con los datos de la planilla. Si el N° de pedido no está
 // (lo que en Excel sale como #N/D), busca la venta del mismo cliente por RUT, la más cercana en fecha.
-function maeCruce() {
-  const A = maeActive(); if (!A) return null;
+function maeCruce(A = maeActive()) {
+  if (!A) return null;
   const pool = new Map(); [...(BOL.data || []), ...(ARR.data || []), ...emiAll()].forEach(v => pool.set(v.id, v));
   const ventas = [...pool.values()].filter(v => !/-dup\d+$/.test(v.id));
   const porPed = new Map(), porRut = new Map();
@@ -2243,7 +2292,7 @@ async function maeCompiladoExcel() {
   const btn = $('#maeXls'); if (btn) { btn.disabled = true; btn.textContent = 'Preparando…'; }
   try {
     await Promise.all([bolCargar(), arrCargar()]); // ventas de los meses anteriores, para encontrar las de arrastre y reingresos
-    const C = maeCruce(); if (!C) return;
+    const C = maeCruce(maeDash()); if (!C) return;
     const A = C.A, M = A.metas || {}, dias = M.dias || {}, wb = XLSX.utils.book_new();
     const hoja = (rows, n, anchos) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ SIN_DATOS: '' }]); if (anchos) ws['!cols'] = anchos.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, n); };
     const metas = [];
@@ -2252,6 +2301,15 @@ async function maeCompiladoExcel() {
       'DIARIA NECESARIA': x.diaria != null ? Math.round(x.diaria * 10) / 10 : '', PROYECCION: x.proy != null ? Math.round(x.proy) : '', 'PROYECCION %': x.pp != null ? Math.round(x.pp * 1000) / 10 : '' })));
     if (dias.mes) metas.push({}, { TIPO: `Día hábil ${dias.reales} de ${dias.mes} · quedan ${dias.restantes} · maestro con datos hasta el ${fmtFecha(A.hasta)}` });
     hoja(metas, 'Metas por plaza', [18, 16, 8, 8, 10, 8, 16, 12, 13]);
+    {
+      const porRgu = DASH.vista === 'rgu', P = maeProductividad(A, maeFilter(A.rows), porRgu), aoa = [[`Productividad por ejecutivo · ${mesLabel(mesCorte(A))} · ${porRgu ? 'RGU' : 'pedidos'} del maestro (datos hasta el ${fmtFecha(A.hasta)})`], [], ['Supervisor / ejecutivo', 'Abierto', 'Cancelado', 'Completada', 'Total general', '% completada']], filasNiv = [{}, {}, {}];
+      const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : '';
+      P.forEach(x => { aoa.push([x.n, x.ab, x.ca, x.co, x.t, pct(x.co, x.t)]); filasNiv.push({}); x.ej.forEach(e => { aoa.push(['    ' + e.n, e.ab || '', e.ca || '', e.co || '', e.t, pct(e.co, e.t)]); filasNiv.push({ level: 1 }); }); });
+      const T = P.reduce((t, x) => [t[0] + x.ab, t[1] + x.ca, t[2] + x.co, t[3] + x.t], [0, 0, 0, 0]);
+      aoa.push(['Total general', ...T, pct(T[2], T[3])]);
+      const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = [{ wch: 34 }, { wch: 10 }, { wch: 11 }, { wch: 12 }, { wch: 13 }, { wch: 13 }]; ws['!rows'] = filasNiv;
+      XLSX.utils.book_append_sheet(wb, ws, 'Productividad');
+    }
     const fila = ({ p, v, como, nota }) => ({
       'N° PEDIDO (MAESTRO)': p[MI.pedido], COMPAÑIA: p[MI.cia], 'ESTADO MAESTRO': p[MI.estado], 'FECHA CREACION': p[MI.fcre], 'FECHA ESTADO': p[MI.fest], REGION: p[MI.region], COMUNA: p[MI.comuna],
       'VENDEDOR (MAESTRO)': p[MI.vend], COORDINADOR: p[MI.coord], PLAN: p[MI.plan], RGU: p[MI.rgu], BRUTAS: p[MI.brutas], INSTALADAS: p[MI.inst], CANCELADAS: p[MI.canc],
@@ -2261,6 +2319,7 @@ async function maeCompiladoExcel() {
     hoja(C.filas.map(fila), 'Maestro compilado', [20, 9, 11, 12, 12, 18, 16, 22, 18, 26, 5, 7, 10, 10, 20, 20, 14, 12, 14, 22, 22, 14, 16, 12, 8, 8, 30, 50]);
     hoja(C.filas.filter(f => f.como !== 'Por N° de pedido').map(fila), 'Revisar', [20, 9, 11, 12, 12, 18, 16, 22, 18, 26, 5, 7, 10, 10, 20, 20, 14, 12, 14, 22, 22, 14, 16, 12, 8, 8, 30, 50]);
     hoja(C.sinMaestro.map(v => ({ 'N° PEDIDO': v.pedido, 'FECHA EMISION': v.fecha, RUT: v.rut, PRODUCTO: v.producto, RGU: v.cantidad, SUPERVISOR: supFix(v.supervisor), EJECUTIVO: v.ejecutivo, 'TIPO DE INGRESO': v.estatus, INSTALACION: (INST_EST[v.inst || ''] || INST_EST['']).l, NOTA: v.pedido ? 'El pedido no está en el maestro (revisar N° o si VTR/Claro ya lo creó)' : 'Venta sin N° de pedido' })), 'Planilla sin maestro', [18, 12, 12, 26, 5, 22, 22, 14, 14, 60]);
+    wb.SheetNames = ['Productividad', ...wb.SheetNames.filter(n => n !== 'Productividad')]; // primero, como la tabla dinámica
     const r = await dl.save({ filename: `Maestro_compilado_${(A.hasta || isoOf(new Date())).slice(0, 10)}.xlsx`, data: new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true })) });
     if (r && r.status === 'saved') toast(`Excel descargado: ${C.ped} por pedido, ${C.rut} encontrados por RUT, ${C.no} sin encontrar`, 'download');
   } catch (e) { toast('No se pudo armar el Excel. Intenta de nuevo.', 'alertc'); }
