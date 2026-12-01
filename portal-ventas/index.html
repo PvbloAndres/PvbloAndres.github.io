@@ -2177,7 +2177,8 @@ function viewDashboardReal(el) {
   </div>
   <div id="limDash"></div>
   ${M && (M.instalada.length || M.emision.length) ? `<div class="card">
-    <div class="card-h"><div><h3>Avance de metas por plaza</h3><p>${porRgu ? '' : 'Las metas son en RGU · '}${dias.mes ? `Día hábil ${dias.reales} de ${dias.mes} · quedan ${dias.restantes}` : 'Metas de la hoja dinámica'}${state.brand !== 'todas' ? ' · las metas son del total NovaVentas (VTR + Claro)' : ''}</p></div></div>
+    <div class="card-h"><div><h3>Avance de metas por plaza</h3><p>${porRgu ? '' : 'Las metas son en RGU · '}${dias.mes ? `Día hábil ${dias.reales} de ${dias.mes} · quedan ${dias.restantes}` : 'Metas de la hoja dinámica'}${state.brand !== 'todas' ? ' · las metas son del total NovaVentas (VTR + Claro)' : ''}</p></div><button type="button" class="btn sm" id="maeXls" title="Metas por plaza y el maestro compilado con la planilla (supervisor, ejecutivo, RUT, teléfono, estado)">${ic('download')}Descargar Excel</button></div>
+    ${(() => { if (!EMI.loaded) return ''; const C = maeCruce(); return C ? `<p class="note" style="margin:-4px 0 14px">Cruce con la planilla: <b>${fmt(C.ped)}</b> pedidos por N° de pedido · <b style="color:${C.rut ? 'var(--warn)' : 'inherit'}">${fmt(C.rut)}</b> encontrados por RUT del cliente (pedido distinto en la planilla) · <b style="color:${C.no ? 'var(--crit)' : 'inherit'}">${fmt(C.no)}</b> no están en la planilla · ${fmt(C.sinMaestro.length)} ventas del mes en la planilla que no están en el maestro. El Excel trae todo compilado, sin #N/D, y una hoja "Revisar" con los que no calzaron por pedido.</p>` : ''; })()}
     <div style="display:grid;gap:18px">${[['Instalación', M.instalada, 'inst'], ['Emisión (brutas)', M.emision, 'brutas']].filter(x => x[1].length).map(([t, list, k]) => maeMetaTable(t, list, k, A.rows, dias)).join('')}</div>
   </div>` : ''}
   <div class="card" id="cobDash"></div>
@@ -2198,16 +2199,75 @@ function viewDashboardReal(el) {
   </div>`;
   countUp(el); bindMaeUpload(el);
   emiInit(); renderLimDash();
+  $('#maeXls', el)?.addEventListener('click', maeCompiladoExcel);
   $$('[data-dashv]', el).forEach(b => b.addEventListener('click', () => { DASH.vista = b.dataset.dashv; try { localStorage.setItem('vp-dash-vista', DASH.vista); } catch (e) { /* sin almacenamiento */ } viewDashboardReal(el); }));
   drawMaeDaily(S, porRgu);
   cobInit(); renderCobDash();
 }
-function maeMetaTable(titulo, list, key, rows, dias) {
-  const out = list.map(x => {
+function maeMetaCalc(list, key, rows, dias) {
+  return list.map(x => {
     const real = rows.filter(p => plazaMatch(x.plaza, p[MI.region])).reduce((s, p) => s + p[MI[key]], 0);
     const falta = Math.max(0, x.meta - real), proy = dias.reales ? real / dias.reales * dias.mes : null;
     return { ...x, real, falta, diaria: dias.restantes ? falta / dias.restantes : null, proy, pp: proy != null ? proy / x.meta : null };
   });
+}
+// Cruce maestro ↔ planilla: cada pedido del maestro con los datos de la planilla. Si el N° de pedido no está
+// (lo que en Excel sale como #N/D), busca la venta del mismo cliente por RUT, la más cercana en fecha.
+function maeCruce() {
+  const A = maeActive(); if (!A) return null;
+  const pool = new Map(); [...(BOL.data || []), ...(ARR.data || []), ...emiAll()].forEach(v => pool.set(v.id, v));
+  const ventas = [...pool.values()].filter(v => !/-dup\d+$/.test(v.id));
+  const porPed = new Map(), porRut = new Map();
+  ventas.forEach(v => { if (v.pedido) porPed.set(v.pedido, v); const r = normRut(v.rut); if (r.length > 3) (porRut.get(r) || porRut.set(r, []).get(r)).push(v); });
+  const usados = new Set(), dist = (a, b) => Math.abs(new Date(a || 0) - new Date(b || 0));
+  const filas = A.rows.map(p => {
+    let v = porPed.get(p[MI.pedido]), como = 'Por N° de pedido', nota = '';
+    if (!v) {
+      const cand = (porRut.get(normRut(p[MI.rut])) || []).filter(x => !(x.pedido && MAE_PED_SET(A).has(x.pedido)));
+      if (cand.length) { cand.sort((a, b) => dist(a.fecha, p[MI.fcre]) - dist(b.fecha, p[MI.fcre])); v = cand[0]; como = 'Por RUT del cliente'; nota = `En la planilla figura con el pedido ${v.pedido || 'sin N°'}${cand.length > 1 ? ` (el cliente tiene ${cand.length} ventas sin cruzar; se usó la más cercana en fecha)` : ''}`; }
+      else { como = 'No está en la planilla'; nota = 'Buscar a mano o ingresar la venta'; }
+    }
+    if (v) usados.add(v.id);
+    return { p, v, como, nota };
+  });
+  const mes = (A.hasta || '').slice(0, 7) || EMI.mes;
+  const sinMaestro = ventas.filter(v => v.mes === mes && !usados.has(v.id) && !esRemision(v));
+  const n = k => filas.filter(f => f.como === k).length;
+  return { A, filas, sinMaestro, ped: n('Por N° de pedido'), rut: n('Por RUT del cliente'), no: n('No está en la planilla') };
+}
+const MAE_PSET = new WeakMap();
+function MAE_PED_SET(A) { let s = MAE_PSET.get(A.rows); if (!s) { s = new Set(A.rows.map(p => p[MI.pedido])); MAE_PSET.set(A.rows, s); } return s; }
+async function maeCompiladoExcel() {
+  const dl = window.claude && typeof window.claude.use === 'function' ? await window.claude.use('downloads') : null;
+  if (!dl || !(await xlsxListo())) { toast('La descarga funciona en el portal publicado o en la app.', 'alertc'); return; }
+  const btn = $('#maeXls'); if (btn) { btn.disabled = true; btn.textContent = 'Preparando…'; }
+  try {
+    await Promise.all([bolCargar(), arrCargar()]); // ventas de los meses anteriores, para encontrar las de arrastre y reingresos
+    const C = maeCruce(); if (!C) return;
+    const A = C.A, M = A.metas || {}, dias = M.dias || {}, wb = XLSX.utils.book_new();
+    const hoja = (rows, n, anchos) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ SIN_DATOS: '' }]); if (anchos) ws['!cols'] = anchos.map(w => ({ wch: w })); XLSX.utils.book_append_sheet(wb, ws, n); };
+    const metas = [];
+    [['Instalación', M.instalada, 'inst'], ['Emisión (brutas)', M.emision, 'brutas']].forEach(([t, list, k]) => (list && list.length ? maeMetaCalc(list, k, A.rows, dias) : []).forEach(x => metas.push({
+      TIPO: t, PLAZA: x.plaza, META: x.meta, REAL: x.real, 'AVANCE %': x.meta ? Math.round(x.real / x.meta * 1000) / 10 : '', FALTA: x.falta,
+      'DIARIA NECESARIA': x.diaria != null ? Math.round(x.diaria * 10) / 10 : '', PROYECCION: x.proy != null ? Math.round(x.proy) : '', 'PROYECCION %': x.pp != null ? Math.round(x.pp * 1000) / 10 : '' })));
+    if (dias.mes) metas.push({}, { TIPO: `Día hábil ${dias.reales} de ${dias.mes} · quedan ${dias.restantes} · maestro con datos hasta el ${fmtFecha(A.hasta)}` });
+    hoja(metas, 'Metas por plaza', [18, 16, 8, 8, 10, 8, 16, 12, 13]);
+    const fila = ({ p, v, como, nota }) => ({
+      'N° PEDIDO (MAESTRO)': p[MI.pedido], COMPAÑIA: p[MI.cia], 'ESTADO MAESTRO': p[MI.estado], 'FECHA CREACION': p[MI.fcre], 'FECHA ESTADO': p[MI.fest], REGION: p[MI.region], COMUNA: p[MI.comuna],
+      'VENDEDOR (MAESTRO)': p[MI.vend], COORDINADOR: p[MI.coord], PLAN: p[MI.plan], RGU: p[MI.rgu], BRUTAS: p[MI.brutas], INSTALADAS: p[MI.inst], CANCELADAS: p[MI.canc],
+      'COMO SE ENCONTRO': como, 'N° PEDIDO EN PLANILLA': v ? v.pedido || '' : '', 'FECHA EMISION (PLANILLA)': v ? v.fecha || '' : '', RUT: v ? v.rut : p[MI.rut],
+      TELEFONO: v && v.telefono ? fonoTxt(v.telefono) : '', SUPERVISOR: v ? supFix(v.supervisor) || '' : '', 'EJECUTIVO (PLANILLA)': v ? v.ejecutivo || '' : '', 'TIPO DE INGRESO': v ? v.estatus || '' : '',
+      'INSTALACION (PORTAL)': v ? (INST_EST[v.inst || ''] || INST_EST['']).l : '', AGENDA: v ? agendaDe(v) || '' : '', 'FUERA DE ZONA': v && esFdz(v) ? 'SI' : '', CUESTIONARIO: v && esCuest(v) ? 'SI' : '', COMENTARIOS: v ? v.comentarios || '' : '', NOTA: nota });
+    hoja(C.filas.map(fila), 'Maestro compilado', [20, 9, 11, 12, 12, 18, 16, 22, 18, 26, 5, 7, 10, 10, 20, 20, 14, 12, 14, 22, 22, 14, 16, 12, 8, 8, 30, 50]);
+    hoja(C.filas.filter(f => f.como !== 'Por N° de pedido').map(fila), 'Revisar', [20, 9, 11, 12, 12, 18, 16, 22, 18, 26, 5, 7, 10, 10, 20, 20, 14, 12, 14, 22, 22, 14, 16, 12, 8, 8, 30, 50]);
+    hoja(C.sinMaestro.map(v => ({ 'N° PEDIDO': v.pedido, 'FECHA EMISION': v.fecha, RUT: v.rut, PRODUCTO: v.producto, RGU: v.cantidad, SUPERVISOR: supFix(v.supervisor), EJECUTIVO: v.ejecutivo, 'TIPO DE INGRESO': v.estatus, INSTALACION: (INST_EST[v.inst || ''] || INST_EST['']).l, NOTA: v.pedido ? 'El pedido no está en el maestro (revisar N° o si VTR/Claro ya lo creó)' : 'Venta sin N° de pedido' })), 'Planilla sin maestro', [18, 12, 12, 26, 5, 22, 22, 14, 14, 60]);
+    const r = await dl.save({ filename: `Maestro_compilado_${(A.hasta || isoOf(new Date())).slice(0, 10)}.xlsx`, data: new Uint8Array(XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true })) });
+    if (r && r.status === 'saved') toast(`Excel descargado: ${C.ped} por pedido, ${C.rut} encontrados por RUT, ${C.no} sin encontrar`, 'download');
+  } catch (e) { toast('No se pudo armar el Excel. Intenta de nuevo.', 'alertc'); }
+  finally { if (btn) { btn.disabled = false; btn.innerHTML = `${ic('download')}Descargar Excel`; } }
+}
+function maeMetaTable(titulo, list, key, rows, dias) {
+  const out = maeMetaCalc(list, key, rows, dias);
   const tone = v => v >= 1 ? 'var(--good)' : v >= .85 ? 'var(--warn)' : 'var(--crit)';
   return `<div style="min-width:0"><div class="eyebrow" style="margin-bottom:10px">${titulo}</div><div class="table-wrap"><table>
     <thead><tr><th>Plaza</th><th>Meta</th><th>Real</th><th>Avance</th><th>Falta</th><th>Diaria nec.</th><th>Proyección</th></tr></thead>
