@@ -1837,9 +1837,9 @@ addEventListener('resize', () => { clearTimeout(rszT); rszT = setTimeout(() => {
 
 /* ---------- MAESTRO VTR/CLARO (datos reales de ventas) ---------- */
 // Columnas del maestro (hoja BBDD). Se buscan por nombre normalizado, así que el orden no importa.
-const MAE_COLS = { pedido: 'NUM_PEDIDO', rut: 'id_cliente', cia: 'COMPAÑIA', estado: 'estado_pedido', fcre: 'Fecha_Creacion', fest: 'Fecha_Estado', region: 'region', comuna: 'comuna', nom: 'NOMBRE_EJE', ape: 'APELLIDO_EJE', coord: 'COORDINADOR', plan: 'descripcion', prod: 'nom_prod', tec: 'Tecnologia', act: 'descripcion_actividad', brutas: 'BRUTAS', canc: 'CANCELADAS', neto: 'NETO', inst: 'INSTALADAS', cb: 'CLIENTES_BRUTOS', cn: 'CLIENTES_NETO', ci: 'CLIENTES_INSTALADOS', cc: 'CLIENTES_CANCELADAS', equipo: 'equipo_PROP_FINAL' };
+const MAE_COLS = { pedido: 'NUM_PEDIDO', rut: 'id_cliente', cia: 'COMPAÑIA', estado: 'estado_pedido', fcre: 'Fecha_Creacion', fest: 'Fecha_Estado', region: 'region', comuna: 'comuna', nom: 'NOMBRE_EJE', ape: 'APELLIDO_EJE', coord: 'COORDINADOR', plan: 'descripcion', prod: 'nom_prod', tec: 'Tecnologia', act: 'descripcion_actividad', brutas: 'BRUTAS', canc: 'CANCELADAS', neto: 'NETO', inst: 'INSTALADAS', cb: 'CLIENTES_BRUTOS', cn: 'CLIENTES_NETO', ci: 'CLIENTES_INSTALADOS', cc: 'CLIENTES_CANCELADAS', equipo: 'equipo_PROP_FINAL', sup: 'SUPERVISOR', ej: 'EJECUTIVO' };
 // fila guardada por pedido (ver maeParse)
-const MI = { pedido: 0, rut: 1, cia: 2, estado: 3, fcre: 4, fest: 5, region: 6, comuna: 7, vend: 8, coord: 9, plan: 10, prods: 11, rgu: 12, brutas: 13, canc: 14, neto: 15, inst: 16, cb: 17, cn: 18, ci: 19, cc: 20, tec: 21, act: 22, equipo: 23 };
+const MI = { pedido: 0, rut: 1, cia: 2, estado: 3, fcre: 4, fest: 5, region: 6, comuna: 7, vend: 8, coord: 9, plan: 10, prods: 11, rgu: 12, brutas: 13, canc: 14, neto: 15, inst: 16, cb: 17, cn: 18, ci: 19, cc: 20, tec: 21, act: 22, equipo: 23, sup: 24, ej: 25 };
 const MAE_EST = {
   Abierto: { l: 'Abierto · pendiente', t: 'var(--warn)', i: 'clock' },
   Completada: { l: 'Completada', t: 'var(--good)', i: 'checkc' },
@@ -1857,6 +1857,8 @@ function maeFindSheet(wb) {
   }
   return null;
 }
+// Texto de una celda del maestro; los maestros antiguos traen "Ejecutivo" como marca 0/1, eso no es un nombre.
+const maeTxt = v => { const t = String(v ?? '').replace(/\s+/g, ' ').trim(); return /^\d*$/.test(t) || /^(n\/?d|#n\/?[ad])$/i.test(t) ? '' : t; };
 function maeParse(wb, found) {
   const aoa = XLSX.utils.sheet_to_json(wb.Sheets[found.name], { header: 1, raw: true, defval: '', blankrows: false });
   const head = aoa[found.h].map(norm), col = {};
@@ -1874,7 +1876,7 @@ function maeParse(wb, found) {
       p = [ped, String(g(r, 'rut') || '').trim(), String(g(r, 'cia') || '').trim().toUpperCase(), String(g(r, 'estado') || '').trim(),
         toISODate(g(r, 'fcre')) || '', toISODate(g(r, 'fest')) || '', String(g(r, 'region') || '').trim(), titleCase(g(r, 'comuna')),
         titleCase(`${g(r, 'nom') || ''} ${g(r, 'ape') || ''}`.trim()) || 'Sin vendedor', titleCase(g(r, 'coord')), String(g(r, 'plan') || '').trim(), [],
-        0, 0, 0, 0, 0, 0, 0, 0, 0, String(g(r, 'tec') || '').trim(), String(g(r, 'act') || '').trim(), String(g(r, 'equipo') || '').trim()];
+        0, 0, 0, 0, 0, 0, 0, 0, 0, String(g(r, 'tec') || '').trim(), String(g(r, 'act') || '').trim(), String(g(r, 'equipo') || '').trim(), maeTxt(g(r, 'sup')), maeTxt(g(r, 'ej'))];
       map.set(ped, p);
     }
     const prod = String(g(r, 'prod') || '').trim();
@@ -2202,8 +2204,9 @@ const PROD = { open: new Set() };
 function maeProductividad(A, rows, porRgu) {
   const C = maeCruce(A), info = new Map(C.filas.map(f => [f.p[MI.pedido], f.v])), sup = new Map();
   rows.forEach(p => {
-    const v = info.get(p[MI.pedido]), sn = v ? (supFix(v.supervisor) || 'Sin supervisor en la planilla') : 'No está en la planilla';
-    const en = v ? String(v.ejecutivo || '').replace(/\s+/g, ' ').trim() || 'Sin ejecutivo' : 'Sin ejecutivo', w = porRgu ? p[MI.rgu] : 1;
+    const v = info.get(p[MI.pedido]), sm = p[MI.sup] || '', em = p[MI.ej] || '';
+    const sn = sm || (v ? (supFix(v.supervisor) || 'Sin supervisor en la planilla') : 'No está en la planilla');
+    const en = em || (v ? String(v.ejecutivo || '').replace(/\s+/g, ' ').trim() || 'Sin ejecutivo' : 'Sin ejecutivo'), w = porRgu ? p[MI.rgu] : 1;
     const k = p[MI.estado] === 'Completada' ? 'co' : p[MI.estado] === 'Cancelado' ? 'ca' : 'ab';
     const S = sup.get(nameKey(sn)) || sup.set(nameKey(sn), { n: sn, ab: 0, ca: 0, co: 0, t: 0, ej: new Map() }).get(nameKey(sn));
     const E = S.ej.get(nameKey(en)) || S.ej.set(nameKey(en), { n: en, ab: 0, ca: 0, co: 0, t: 0 }).get(nameKey(en));
@@ -2216,7 +2219,7 @@ function prodCardHTML(A, rows, porRgu, U) {
   const P = maeProductividad(A, rows, porRgu), top = [...P].sort((a, b) => b.co - a.co).slice(0, 3).map(x => x.n);
   const T = P.reduce((t, x) => ({ ab: t.ab + x.ab, ca: t.ca + x.ca, co: t.co + x.co, t: t.t + x.t }), { ab: 0, ca: 0, co: 0, t: 0 });
   const celdas = x => `<td class="num">${x.ab ? fmt(x.ab) : ''}</td><td class="num">${x.ca ? fmt(x.ca) : ''}</td>`;
-  return `<div class="card" id="prodCard"><div class="card-h"><div><h3>Productividad por ejecutivo</h3><p>${U} del maestro por estado · supervisor y ejecutivo según la planilla · toca un supervisor para ver a sus ejecutivos</p></div><button type="button" class="btn sm" data-maexls>${ic('download')}Descargar Excel</button></div>
+  return `<div class="card" id="prodCard"><div class="card-h"><div><h3>Productividad por ejecutivo</h3><p>${U} del maestro por estado · supervisor y ejecutivo ${A.rows.some(p => p[MI.sup]) ? 'del maestro (columnas SUPERVISOR y EJECUTIVO; si vienen vacías, de la planilla)' : 'según la planilla (este maestro no trae las columnas SUPERVISOR y EJECUTIVO)'} · toca un supervisor para ver a sus ejecutivos</p></div><button type="button" class="btn sm" data-maexls>${ic('download')}Descargar Excel</button></div>
     <div class="table-wrap"><table><thead><tr><th>Supervisor · ejecutivo</th><th>Abierto</th><th>Cancelado</th><th>Completada</th><th>Total</th><th>% completada</th></tr></thead><tbody>
     ${P.map((x, i) => { const open = PROD.open.has(x.n); return `<tr class="prod-sup" data-psup="${esc(x.n)}" aria-expanded="${open}" tabindex="0"><td><b><span class="car" aria-hidden="true">${open ? '−' : '+'}</span>${esc(x.n)}</b></td>${celdas(x)}<td class="num"><b class="${top.includes(x.n) && x.co ? 'prod-top' : ''}">${fmt(x.co)}</b></td><td class="num"><b>${fmt(x.t)}</b></td><td class="num">${pctTxt(x.co, x.t)}</td></tr>
       ${x.ej.map(e => `<tr class="prod-ej" data-of="${esc(x.n)}" ${open ? '' : 'hidden'}><td>${esc(e.n)}</td>${celdas(e)}<td class="num">${e.co ? fmt(e.co) : ''}</td><td class="num">${fmt(e.t)}</td><td class="num">${pctTxt(e.co, e.t)}</td></tr>`).join('')}`; }).join('')}
@@ -2349,7 +2352,7 @@ async function maeCompiladoExcel() {
     if (dias.mes) metas.push({}, { TIPO: `Día hábil ${dias.reales} de ${dias.mes} · quedan ${dias.restantes} · maestro con datos hasta el ${fmtFecha(A.hasta)}` });
     hoja(metas, 'Metas por plaza', [18, 16, 8, 8, 10, 8, 16, 12, 13]);
     {
-      const porRgu = DASH.vista === 'rgu', P = maeProductividad(A, maeFilter(A.rows), porRgu), aoa = [[`Productividad por ejecutivo · ${mesLabel(mesCorte(A))} · ${porRgu ? 'RGU' : 'pedidos'} del maestro (datos hasta el ${fmtFecha(A.hasta)})`], [], ['Supervisor / ejecutivo', 'Abierto', 'Cancelado', 'Completada', 'Total general', '% completada']], filasNiv = [{}, {}, {}];
+      const porRgu = DASH.vista === 'rgu', P = maeProductividad(A, maeFilter(A.rows), porRgu), aoa = [[`Productividad por ejecutivo · ${mesLabel(mesCorte(A))} · ${porRgu ? 'RGU' : 'pedidos'} del maestro (datos hasta el ${fmtFecha(A.hasta)}) · supervisor y ejecutivo ${A.rows.some(p => p[MI.sup]) ? 'del maestro' : 'de la planilla'}`], [], ['Supervisor / ejecutivo', 'Abierto', 'Cancelado', 'Completada', 'Total general', '% completada']], filasNiv = [{}, {}, {}];
       const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : '';
       P.forEach(x => { aoa.push([x.n, x.ab, x.ca, x.co, x.t, pct(x.co, x.t)]); filasNiv.push({}); x.ej.forEach(e => { aoa.push(['    ' + e.n, e.ab || '', e.ca || '', e.co || '', e.t, pct(e.co, e.t)]); filasNiv.push({ level: 1 }); }); });
       const T = P.reduce((t, x) => [t[0] + x.ab, t[1] + x.ca, t[2] + x.co, t[3] + x.t], [0, 0, 0, 0]);
@@ -2359,7 +2362,7 @@ async function maeCompiladoExcel() {
     }
     const fila = ({ p, v, como, nota }) => ({
       'N° PEDIDO (MAESTRO)': p[MI.pedido], COMPAÑIA: p[MI.cia], 'ESTADO MAESTRO': p[MI.estado], 'FECHA CREACION': p[MI.fcre], 'FECHA ESTADO': p[MI.fest], REGION: p[MI.region], COMUNA: p[MI.comuna],
-      'VENDEDOR (MAESTRO)': p[MI.vend], COORDINADOR: p[MI.coord], PLAN: p[MI.plan], RGU: p[MI.rgu], BRUTAS: p[MI.brutas], INSTALADAS: p[MI.inst], CANCELADAS: p[MI.canc],
+      'SUPERVISOR (MAESTRO)': p[MI.sup] || '', 'EJECUTIVO (MAESTRO)': p[MI.ej] || '', 'VENDEDOR VTR (MAESTRO)': p[MI.vend], COORDINADOR: p[MI.coord], PLAN: p[MI.plan], RGU: p[MI.rgu], BRUTAS: p[MI.brutas], INSTALADAS: p[MI.inst], CANCELADAS: p[MI.canc],
       'COMO SE ENCONTRO': como, 'N° PEDIDO EN PLANILLA': v ? v.pedido || '' : '', 'FECHA EMISION (PLANILLA)': v ? v.fecha || '' : '', RUT: v ? v.rut : p[MI.rut],
       TELEFONO: v && v.telefono ? fonoTxt(v.telefono) : '', SUPERVISOR: v ? supFix(v.supervisor) || '' : '', 'EJECUTIVO (PLANILLA)': v ? v.ejecutivo || '' : '', 'TIPO DE INGRESO': v ? v.estatus || '' : '',
       'INSTALACION (PORTAL)': v ? (INST_EST[v.inst || ''] || INST_EST['']).l : '', AGENDA: v ? agendaDe(v) || '' : '', 'FUERA DE ZONA': v && esFdz(v) ? 'SI' : '', CUESTIONARIO: v && esCuest(v) ? 'SI' : '', COMENTARIOS: v ? v.comentarios || '' : '', NOTA: nota });
