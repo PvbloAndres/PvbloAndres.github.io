@@ -12,7 +12,7 @@ window.TAYKO = {
 
   // Dónde llegan los formularios. Con FormSubmit llegan a tu correo.
   // Si publicas en Netlify, déjalo vacío ("") y se usa Netlify Forms.
-  formulario: "https://formsubmit.co/ajax/taykolabs02@gmail.com",
+  formulario: "https://formsubmit.co/ajax/d5760960e30a4ffb383bf22ec9d9247d",
 
   // Instagram (sin @)
   instagram: "taykolabs",
