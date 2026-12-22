@@ -4,8 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pablo Oñate · Desarrollador de Software</title>
-<meta name="description" content="Portafolio de Pablo Oñate, desarrollador de software junior. Python, JavaScript, IA, automatización y datos. Portales y dashboards de ventas a medida.">
+<meta name="description" content="Portafolio de Pablo Oñate, desarrollador de software junior. Webs 3D, asistentes con IA, automatización, datos y portales de ventas a medida.">
 <meta name="theme-color" content="#ffffff">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Pablo Oñate, desarrollador de software">
+<meta property="og:description" content="Webs 3D, asistentes con IA, automatización y portales de ventas.">
+<meta property="og:image" content="https://pvbloandres.github.io/img/tayko-portada.webp">
+<meta property="og:type" content="website">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -115,6 +120,27 @@ section{padding:110px 0;position:relative;z-index:1}
 .card ul{list-style:none;padding:0;margin:20px 0 0;display:grid;gap:10px;font-size:15px}
 .card li{display:grid;grid-template-columns:22px 1fr;gap:8px}
 .card li::before{content:"→";color:var(--a1);font-weight:600}
+.visual.cine{padding:0;background:#081233;border-color:#16265c;min-height:0;align-self:center}
+.visual.cine video,.visual.cine img{display:block;width:100%;height:auto}
+.visual.foto{padding:0;min-height:0;align-self:center;background:#e9edf0}.visual.foto img{display:block;width:100%;height:auto}
+.card.estelar{grid-template-columns:1fr;gap:34px}.card.estelar .visual{order:-1;width:100%}
+.card.estelar .texto{display:grid;grid-template-columns:1fr 1.05fr;gap:0 48px}.card.estelar .texto ul{margin-top:6px}
+@media (max-width:860px){.card.estelar{gap:22px}.card.estelar .texto{grid-template-columns:1fr}.card.estelar .texto ul{margin-top:20px}}
+/* más proyectos */
+.mas{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:34px}
+.mini{display:flex;flex-direction:column;border-radius:22px;border:1px solid var(--line);background:#fff;overflow:hidden;transition:transform .3s,box-shadow .3s,border-color .3s}
+.mini:hover{transform:translateY(-5px);box-shadow:0 24px 44px -20px rgba(79,70,229,.35);border-color:#c7d2fe}
+.mini-foto{aspect-ratio:16/10;overflow:hidden;background:#0b0d14;border-bottom:1px solid var(--line)}
+.mini-foto img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.mini-txt{display:flex;flex-direction:column;flex:1;padding:22px}
+.mini h3{font-size:23px;margin-top:6px}.mini p{color:var(--muted);font-size:15px;margin-top:10px}
+.mini .stack{margin-top:16px}.mini .ver{margin-top:auto;padding-top:18px;font-weight:600;font-size:15px;color:var(--a1)}
+.mini .ver a:hover{text-decoration:underline;text-underline-offset:4px}
+.mas-titulo{font-size:clamp(26px,3.4vw,38px);font-weight:700;margin-top:84px}
+.dm{height:100%;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:22px;font-size:14px;background:linear-gradient(140deg,#312e81,#be185d)}
+.dm span{align-self:flex-start;max-width:88%;padding:10px 14px;border-radius:16px 16px 16px 4px;background:rgba(255,255,255,.16);color:#fff}.dm span.yo{align-self:flex-end;border-radius:16px 16px 4px 16px;background:#fff;color:#1e1b4b;font-weight:500}
+.term{height:100%;padding:18px 20px;font:12.5px/1.75 var(--mono);color:#aeb8d0;background:#0b1020;white-space:pre-line;overflow:hidden}.term b{color:#fff;font-weight:500}.term i{font-style:normal;color:#5eead4}.term u{text-decoration:none;color:#fbbf24}
+@media (max-width:980px){.mas{grid-template-columns:1fr 1fr}}@media (max-width:620px){.mas{grid-template-columns:1fr}}
 .stack{display:flex;flex-wrap:wrap;gap:7px;margin-top:24px}
 .stack span{font-family:var(--mono);font-size:12px;padding:5px 11px;border-radius:999px;background:var(--soft);border:1px solid var(--line);color:#3b4152;transition:.2s}
 .stack span:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -283,8 +309,8 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
 
 <div class="marquee" aria-hidden="true">
   <div class="track">
-    <span>Python</span><span>JavaScript</span><span>Claude API</span><span>PostgreSQL</span><span>Supabase</span><span>APIs REST</span><span>Power Automate</span><span>Power BI</span><span>SQL</span><span>Git</span><span>IA generativa</span>
-    <span>Python</span><span>JavaScript</span><span>Claude API</span><span>PostgreSQL</span><span>Supabase</span><span>APIs REST</span><span>Power Automate</span><span>Power BI</span><span>SQL</span><span>Git</span><span>IA generativa</span>
+    <span>Python</span><span>JavaScript</span><span>Node.js</span><span>Three.js</span><span>Claude API</span><span>PostgreSQL</span><span>Supabase</span><span>APIs REST</span><span>Power Automate</span><span>Power BI</span><span>SQL</span><span>Git</span><span>IA generativa</span>
+    <span>Python</span><span>JavaScript</span><span>Node.js</span><span>Three.js</span><span>Claude API</span><span>PostgreSQL</span><span>Supabase</span><span>APIs REST</span><span>Power Automate</span><span>Power BI</span><span>SQL</span><span>Git</span><span>IA generativa</span>
   </div>
 </div>
 
@@ -293,13 +319,35 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
     <div class="reveal">
       <p class="kicker">// 01 — PROYECTOS</p>
       <h2 class="title">Cosas que he construido</h2>
-      <p class="sub">Proyectos propios, de la idea a algo que funciona.</p>
+      <p class="sub">Proyectos propios, de la idea a algo que funciona, con desarrollo asistido por IA.</p>
     </div>
 
     <div class="projects">
+      <article class="card estelar reveal" id="tayko">
+        <div class="texto"><div>
+          <span class="num">P-01 · En línea · Web 3D y tienda</span>
+          <h3>Tayko Labs</h3>
+          <span class="kind">Un barrio 3D que vive un día completo</span>
+          <p class="desc">El sitio de mi emprendimiento. Mientras bajas por la página pasan 24 horas en un barrio 3D: los negocios cierran, los mensajes siguen llegando y al final las calles encendidas forman el logo.</p>
+          <div class="buttons" style="margin-top:26px">
+            <a class="btn primary magnetic" href="https://tayko-labs.pages.dev" target="_blank" rel="noopener"><span>Entrar al barrio →</span></a>
+            <a class="btn magnetic" href="https://tayko-labs.pages.dev/tienda" target="_blank" rel="noopener"><span>Ver la tienda</span></a>
+          </div>
+        </div><div>
+          <ul>
+            <li>Escena propia en Three.js: 61 construcciones, tránsito, gente y luz que cambia con la hora.</li>
+            <li>Todo se toca: 8 negocios, furgones que puedes seguir y un reloj que mueve el sol.</li>
+            <li>Tienda con catálogo en Supabase, cuentas con Google y pedidos por WhatsApp. La integración con Webpay Plus está probada en el ambiente de pruebas de Transbank.</li>
+            <li>Menos de 200 KB de JavaScript comprimido, baja la calidad sola en equipos lentos y tiene pruebas automáticas en computador y celular.</li>
+          </ul>
+          <div class="stack"><span>Three.js</span><span>GLSL</span><span>JavaScript</span><span>Supabase</span><span>PostgreSQL</span><span>Webpay Plus</span><span>Cloudflare Pages</span><span>Puppeteer</span></div>
+        </div></div>
+        <div class="visual cine"><video src="img/tayko-recorrido.mp4" poster="img/tayko-portada.webp" width="1152" height="648" muted loop playsinline preload="none" data-auto aria-label="Recorrido por el barrio 3D de Tayko Labs, del atardecer a la noche"></video></div>
+      </article>
+
       <article class="card reveal tilt" id="portal-ventas">
         <div>
-          <span class="num">P-01 · Producto real en uso · Ventas y datos</span>
+          <span class="num">P-02 · Producto real en uso · Ventas y datos</span>
           <h3>Portal de Ventas</h3>
           <span class="kind">App para equipos de venta de telecomunicaciones</span>
           <p class="desc">Diseñé y programé una app interna para un distribuidor de servicios de telecomunicaciones: su equipo de backoffice y supervisores deja las planillas de Excel y lleva el ingreso de ventas, el seguimiento de instalaciones y la calidad de boletas en web, Android y iPhone.</p>
@@ -325,7 +373,7 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
 
       <article class="card reveal tilt">
         <div>
-          <span class="num">P-02 · Inteligencia artificial</span>
+          <span class="num">P-03 · Inteligencia artificial</span>
           <h3>Jarvis</h3>
           <span class="kind">Asistente personal de voz con IA</span>
           <p class="desc">Le hablas y un modelo de IA decide qué herramientas usar para controlar el PC, un teléfono Android y Alexa.</p>
@@ -355,7 +403,7 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
 
       <article class="card reveal tilt">
         <div>
-          <span class="num">P-03 · Web y móvil</span>
+          <span class="num">P-04 · Web y móvil</span>
           <h3>VeloTrack</h3>
           <span class="kind">Plataforma de rastreo GPS de vehículos</span>
           <p class="desc">App Android y web para seguir una flota en tiempo real, revisar recorridos y recibir alertas en el celular.</p>
@@ -364,6 +412,7 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
             <li>Historial de rutas con reproducción y colores por velocidad.</li>
             <li>Geozonas y alertas push por velocidad, zonas y encendido.</li>
             <li>Reportes exportables a CSV, API REST con token y login con Google.</li>
+            <li>Tienda de planes con Webpay Plus y panel para agendar instalaciones, pedidos y precios.</li>
           </ul>
           <div class="stack"><span>JavaScript</span><span>Capacitor</span><span>Android</span><span>MapLibre GL</span><span>Firebase</span><span>API REST</span><span>PostgreSQL</span></div>
         </div>
@@ -389,7 +438,44 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
           </svg>
         </div>
       </article>
+
+      <article class="card reveal tilt" id="recepcionista">
+        <div>
+          <span class="num">P-05 · Inteligencia artificial</span>
+          <h3>Recepcionista IA</h3>
+          <span class="kind">Agenda citas conversando, para cualquier negocio</span>
+          <p class="desc">Un asistente estilo WhatsApp que responde dudas, ofrece horas libres y agenda, cambia o cancela citas. El dueño ve todo en su panel.</p>
+          <ul>
+            <li>La IA consulta la agenda real antes de ofrecer una hora, así no inventa disponibilidad.</li>
+            <li>Se adapta a otro rubro cambiando un archivo: horarios, servicios, precios y tono.</li>
+            <li>Avisa a una persona cuando hace falta y arma el resumen de la mañana con los recordatorios.</li>
+            <li>Funciona con Claude o Gemini. Hoy es una demo local; el siguiente paso es conectarla a WhatsApp.</li>
+          </ul>
+          <div class="stack"><span>Node.js</span><span>Claude API</span><span>Gemini</span><span>Tool use</span><span>JavaScript</span></div>
+        </div>
+        <div class="visual foto"><img src="img/recepcionista.webp" alt="Conversación real con la demo: un cliente pide hora para corte y barba, la IA ofrece horarios y la cita aparece en el panel" width="1000" height="800" loading="lazy"></div>
+      </article>
     </div>
+
+    <h3 class="mas-titulo reveal">Y más cosas que he hecho</h3>
+    <div class="mas">
+        <article class="mini reveal"><div class="mini-foto"><img src="img/orbit.webp" alt="Portada de ORBIT con el planeta en 3D y satélites" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Web 3D</span><h3>ORBIT</h3><p>Un GPS en 3D: del planeta con sus satélites hasta tu calle, con tu ubicación en vivo si das permiso.</p><div class="stack"><span>Three.js</span><span>three-globe</span><span>MapLibre GL</span></div><p class="ver"><a href="demos/orbit/" target="_blank" rel="noopener">Navegar el planeta →</a></p></div></article>
+        <article class="mini reveal"><div class="mini-foto"><img src="img/inmobiliario.webp" alt="Panel de Tayko Inmobiliario con disponibilidad por piso" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Panel de gestión</span><h3>Tayko Inmobiliario</h3><p>Disponibilidad por piso, embudo comercial, cotizaciones y actividad de agentes de IA para una inmobiliaria.</p><div class="stack"><span>JavaScript</span><span>SVG</span><span>UI</span></div><p class="ver"><a href="demos/inmobiliario/" target="_blank" rel="noopener">Probar la demo →</a></p></div></article>
+        <article class="mini reveal"><div class="mini-foto"><img src="img/dealer.webp" alt="Agenda de test drives de Tayko Dealer" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Panel de gestión</span><h3>Tayko Dealer</h3><p>Agenda de test drives, leads y stock por antigüedad para una automotora con varias sucursales.</p><div class="stack"><span>JavaScript</span><span>SVG</span><span>UI</span></div><p class="ver"><a href="demos/dealer/" target="_blank" rel="noopener">Probar la demo →</a></p></div></article>
+        <article class="mini reveal"><div class="mini-foto"><img src="img/videos.webp" alt="Cuatro cuadros de videos verticales hechos con código" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Video y automatización</span><h3>Motor de videos</h3><p>Convierte un guion en un video vertical con animación, voz y música, cuadro a cuadro. Con él hago los videos de @taykolabs.</p><div class="stack"><span>Node.js</span><span>Puppeteer</span><span>FFmpeg</span><span>Three.js</span></div><p class="ver"><a href="https://www.instagram.com/taykolabs" target="_blank" rel="noopener">Ver los videos →</a></p></div></article>
+        <article class="mini reveal"><div class="mini-foto"><div class="dm" aria-hidden="true"><span>AUTOMATIZAR</span><span class="yo">Te escribimos por DM 📩</span><span class="yo">¡Hola! Aquí tienes lo que pediste 👇</span></div></div><div class="mini-txt"><span class="num">Bot en producción</span><h3>Bot de Instagram</h3><p>Cuando alguien comenta una palabra clave en @taykolabs, le responde en público y le manda el material por mensaje directo.</p><div class="stack"><span>Cloudflare Workers</span><span>KV</span><span>API de Meta</span><span>Webhooks</span></div><p class="ver"><a href="https://www.instagram.com/taykolabs" target="_blank" rel="noopener">Ver la cuenta →</a></p></div></article>
+        <article class="mini reveal"><div class="mini-foto"><img src="img/aurum.webp" alt="Portada de la plantilla Aurum Academy en negro y dorado" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Plataforma completa</span><h3>Aurum Academy</h3><p>Academia en línea con cuentas, área de alumnos, progreso por lección, pagos verificados en el servidor y panel de administración.</p><div class="stack"><span>Node.js</span><span>Login con Google</span><span>Stripe</span><span>Mercado Pago</span><span>PayPal</span></div></div></article>
+        <article class="mini reveal"><div class="mini-foto"><div class="term" aria-hidden="true"><b>&gt; leo.ps1 -Sitios tayko-labs.pages.dev</b>
+robots.txt: <i>sí</i>
+enlaces revisados: 4, rotos: <i>0</i>
+<u>sin sitemap.xml</u>
+<b>&gt; nora.ps1</b>
+HTTP <i>200</i>, TLS <i>1.3</i>
+<u>falta cabecera HSTS</u></div></div><div class="mini-txt"><span class="num">Automatización</span><h3>Agentes de mantención</h3><p>Leo audita el SEO y Nora la seguridad de un sitio. Dejan un informe con lo urgente primero y lo que cambió desde la última vez.</p><div class="stack"><span>PowerShell</span><span>SEO</span><span>HTTPS</span><span>DNS</span></div></div></article>
+        <article class="mini reveal"><div class="mini-foto"><img src="img/calculadora.webp" alt="Calculadora con ahorro anual estimado y gráfico" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Herramienta</span><h3>Calculadora de ahorro</h3><p>Calcula cuánto cuesta el trabajo manual de una empresa y en cuánto se recupera automatizarlo. Genera la propuesta en PDF.</p><div class="stack"><span>JavaScript</span><span>Chart</span><span>PDF</span></div><p class="ver"><a href="demos/calculadora/" target="_blank" rel="noopener">Usarla →</a></p></div></article>
+        <article class="mini reveal"><div class="mini-foto"><img src="img/twitch.webp" alt="Pantalla de inicio animada del canal TAYKOVLR" width="1200" height="750" loading="lazy"></div><div class="mini-txt"><span class="num">Arte y animación</span><h3>Kit para Twitch</h3><p>Pantallas animadas de inicio, pausa y final, contadores y escenas de OBS para mi canal TAYKOVLR.</p><div class="stack"><span>HTML</span><span>Three.js</span><span>OBS</span></div></div></article>
+    </div>
+    <p class="demo-note">Las demos usan nombres, clientes y cifras ficticias.</p>
   </div>
 </section>
 
@@ -462,7 +548,7 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
       <h2 class="title">Con qué trabajo</h2>
     </div>
     <div class="skills">
-      <div class="skill reveal"><div class="ic">⌨️</div><h3>Desarrollo</h3><p>Python, JavaScript, HTML, CSS, apps web y Android híbridas, APIs REST, Git.</p></div>
+      <div class="skill reveal"><div class="ic">⌨️</div><h3>Desarrollo</h3><p>Python, JavaScript, Node.js, HTML, CSS, Three.js, apps web y Android híbridas, APIs REST, Git.</p></div>
       <div class="skill reveal"><div class="ic">🧠</div><h3>Inteligencia artificial</h3><p>LLMs por API (Claude, Gemini), tool use, prompt engineering, desarrollo asistido por IA.</p></div>
       <div class="skill reveal"><div class="ic">📊</div><h3>Datos</h3><p>SQL, PostgreSQL, modelamiento de datos, Power BI, Power Query, Excel.</p></div>
       <div class="skill reveal"><div class="ic">⚡</div><h3>Automatización</h3><p>Power Automate, scripts y rutinas que reemplazan trabajo manual.</p></div>
@@ -471,7 +557,7 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
     </div>
 
     <div class="stats">
-      <div class="stat reveal"><b data-count="3">0</b><span>proyectos propios completos</span></div>
+      <div class="stat reveal"><b data-count="14">0</b><span>proyectos propios</span></div>
       <div class="stat reveal"><b data-count="3100" data-suffix="+">0</b><span>líneas de Python en Jarvis</span></div>
       <div class="stat reveal"><b data-count="2">0</b><span>certificaciones en software</span></div>
       <div class="stat reveal"><b data-count="4">0</b><span>empresas donde he trabajado</span></div>
@@ -530,7 +616,7 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
   var fine = matchMedia('(pointer: fine)').matches;
 
   // typing
-  var phrases = ['> desarrollador de software junior','> dashboards y portales de ventas','> automatización + inteligencia artificial','> python · javascript · sql','> convierto procesos manuales en código'];
+  var phrases = ['> desarrollador de software junior','> mundos 3d en el navegador','> dashboards y portales de ventas','> automatización + inteligencia artificial','> python · javascript · sql','> convierto procesos manuales en código'];
   var el = document.getElementById('type'), pi = 0, ci = 0, del = false;
   function type(){
     var p = phrases[pi];
@@ -584,6 +670,12 @@ footer{padding:36px 0 46px;text-align:center;color:var(--muted);font-size:14px}
     k = (k + 1) % nodes.length;
   }
   if (!reduce){ tick(); setInterval(tick, 1300); } else { nodes[2].classList.add('on'); }
+
+  // videos: se cargan y reproducen solo cuando están a la vista
+  document.querySelectorAll('video[data-auto]').forEach(function(v){
+    if (reduce){ v.controls = true; return; }
+    new IntersectionObserver(function(es){ if (es[0].isIntersecting) v.play().catch(function(){ v.controls = true; }); else v.pause(); }, {threshold:.35}).observe(v);
+  });
 
   // fake speed
   var kmh = document.getElementById('kmh');
