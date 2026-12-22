@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ORBIT — GPS 3D</title>
+<meta name="description" content="Navega el planeta en 3D: globo interactivo, satélites y GPS en tiempo real.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{
+  --bg:#03050a;
+  --bg-2:#060b14;
+  --glass:rgba(8,16,28,.62);
+  --line:rgba(0,240,255,.18);
+  --line-strong:rgba(0,240,255,.45);
+  --cyan:#00f0ff;
+  --green:#39ff88;
+  --magenta:#ff2bd6;
+  --text:#e8f6ff;
+  --muted:#7f93a8;
+  --radius:18px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{-webkit-text-size-adjust:100%}
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+body{background:var(--bg);color:var(--text);font-family:"Space Grotesk",system-ui,sans-serif;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+em{font-style:normal;background:linear-gradient(90deg,var(--cyan),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ---------- loader ---------- */
+#loader{position:fixed;inset:0;z-index:100;background:var(--bg);display:grid;place-items:center;align-content:center;gap:22px}
+#loader .ring{width:64px;height:64px;border-radius:50%;border:1px solid var(--line);border-top-color:var(--cyan);animation:spin 1s linear infinite;box-shadow:0 0 30px rgba(0,240,255,.25)}
+#loader p{font-size:12px;letter-spacing:.25em;color:var(--muted)}
+#loader b{color:var(--cyan);font-weight:600}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- webgl background ---------- */
+#webgl{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(3,5,10,.85) 100%)}
+
+/* ---------- nav ---------- */
+.nav{position:fixed;top:0;left:0;right:0;z-index:50;display:flex;align-items:center;justify-content:space-between;padding:22px clamp(16px,4vw,48px);background:linear-gradient(rgba(3,5,10,.9),rgba(3,5,10,.55) 60%,transparent)}
+.nav{pointer-events:none;transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.nav>*{pointer-events:auto}
+.nav.away{transform:translateY(-110%)}
+.logo{font-weight:700;letter-spacing:.3em;font-size:15px;display:flex;align-items:center;gap:8px}
+.logo i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 12px var(--green);animation:blink 2s infinite}
+@keyframes blink{50%{opacity:.25}}
+.nav nav{display:flex;gap:28px;align-items:center;font-size:14px;color:var(--muted)}
+.nav nav a:hover{color:var(--text)}
+.btn-sm{color:var(--text)!important;border:1px solid var(--line-strong);padding:9px 16px;border-radius:999px;background:rgba(0,240,255,.06)}
+.btn-sm:hover{background:rgba(0,240,255,.15)}
+
+main{position:relative;z-index:2}
+section{position:relative}
+.eyebrow{font-size:12px;letter-spacing:.28em;color:var(--cyan);margin-bottom:22px}
+.lead{font-size:clamp(16px,1.35vw,19px);line-height:1.6;color:var(--muted);max-width:460px}
+.btn{display:inline-flex;align-items:center;gap:10px;padding:15px 26px;border-radius:999px;font-weight:500;font-size:15px;background:var(--cyan);color:#001318;box-shadow:0 0 0 1px var(--cyan),0 0 34px rgba(0,240,255,.45);transition:transform .25s,box-shadow .25s}
+.btn:hover{transform:translateY(-2px);box-shadow:0 0 0 1px var(--cyan),0 0 54px rgba(0,240,255,.7)}
+.btn.ghost{background:transparent;color:var(--text);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.btn.ghost:hover{background:rgba(0,240,255,.08)}
+
+/* ---------- hero ---------- */
+#hero{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:120px clamp(16px,6vw,96px) 80px}
+.title{font-size:clamp(48px,8.4vw,132px);line-height:.92;font-weight:700;letter-spacing:-.04em;margin-bottom:30px}
+.title .line{display:block;overflow:hidden;padding-bottom:.06em}
+.title .line>span{display:block;transform:translateY(110%)}
+.cta{display:flex;gap:14px;flex-wrap:wrap;margin-top:36px}
+.hero-hud{position:absolute;right:clamp(16px,4vw,48px);bottom:40px;font-size:11px;color:var(--muted);letter-spacing:.14em;line-height:2;text-align:right}
+.hero-hud b{color:var(--green);font-weight:400}
+.scroll-hint{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);font-size:11px;letter-spacing:.3em;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:10px}
+.scroll-hint::after{content:"";width:1px;height:42px;background:linear-gradient(var(--cyan),transparent);animation:drip 1.8s infinite}
+@keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+
+/* ---------- story (sticky) ---------- */
+#story{height:300vh}
+.sticky{position:sticky;top:0;height:100vh;overflow:hidden}
+.step{position:absolute;top:50%;transform:translateY(-50%);width:min(440px,calc(100% - 32px));opacity:0;visibility:hidden}
+.step.left{left:clamp(16px,6vw,96px)}
+.step.right{right:clamp(16px,6vw,96px)}
+.step .num{font-size:13px;color:var(--cyan);letter-spacing:.2em;margin-bottom:16px;display:flex;align-items:center;gap:12px}
+.step .num::after{content:"";height:1px;width:60px;background:var(--line-strong)}
+.step h2{font-size:clamp(36px,4.6vw,68px);line-height:1;letter-spacing:-.03em;margin-bottom:22px}
+.step .tags{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
+.step .tags span{font-size:11px;letter-spacing:.12em;padding:7px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);background:rgba(3,5,10,.5)}
+.progress{position:absolute;left:clamp(16px,2vw,28px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.progress i{width:2px;height:34px;background:var(--line);border-radius:2px;overflow:hidden;position:relative}
+.progress i b{position:absolute;inset:0;background:var(--cyan);transform:scaleY(0);transform-origin:top;box-shadow:0 0 10px var(--cyan)}
+
+/* ---------- stats ---------- */
+#stats{min-height:100vh;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:100px clamp(16px,6vw,96px);text-align:center}
+#stats h2{font-size:clamp(34px,4.4vw,64px);letter-spacing:-.03em;line-height:1.05;margin-bottom:64px;max-width:900px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;width:100%;max-width:1100px;backdrop-filter:blur(8px)}
+.stat{background:rgba(3,7,14,.72);padding:38px 22px;text-align:left}
+.stat .v{font-size:clamp(34px,3.6vw,54px);font-weight:700;letter-spacing:-.03em;color:var(--text)}
+.stat .v small{font-size:.5em;color:var(--cyan);font-weight:500;margin-left:4px}
+.stat p{margin-top:10px;color:var(--muted);font-size:14px;line-height:1.5}
+
+/* ---------- features ---------- */
+#features{padding:120px clamp(16px,6vw,96px)}
+#features .head{max-width:640px;margin-bottom:56px}
+#features h2{font-size:clamp(34px,4.4vw,64px);letter-spacing:-.03em;line-height:1.05}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.card{position:relative;padding:30px 26px 32px;border-radius:var(--radius);background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transform-style:preserve-3d;transition:border-color .3s;overflow:hidden}
+.card::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,0%),rgba(0,240,255,.14),transparent 45%);opacity:0;transition:opacity .3s}
+.card:hover{border-color:var(--line-strong)}
+.card:hover::before{opacity:1}
+.card svg{width:38px;height:38px;stroke:var(--cyan);fill:none;stroke-width:1.5;margin-bottom:26px;filter:drop-shadow(0 0 8px rgba(0,240,255,.6))}
+.card h3{font-size:20px;margin-bottom:10px;font-weight:500}
+.card p{color:var(--muted);font-size:14.5px;line-height:1.6}
+
+/* ---------- live map ---------- */
+#live{background:var(--bg);padding:120px clamp(16px,4vw,48px) 60px;z-index:3}
+#live::before{content:"";position:absolute;left:0;right:0;top:-200px;height:200px;background:linear-gradient(transparent,var(--bg));pointer-events:none}
+.live-head{max-width:760px;margin:0 auto 44px;text-align:center}
+.live-head h2{font-size:clamp(36px,5vw,72px);letter-spacing:-.03em;line-height:1.02;margin-bottom:18px}
+.live-head .lead{margin:0 auto}
+.map-shell{position:relative;height:min(82vh,860px);min-height:520px;border-radius:24px;overflow:hidden;border:1px solid var(--line-strong);box-shadow:0 0 0 1px rgba(0,240,255,.05),0 30px 120px rgba(0,240,255,.12)}
+#map{position:absolute;inset:0;background:#02040a}
+.glass{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:14px}
+.hud{position:absolute;top:16px;left:16px;z-index:5;padding:16px 18px;min-width:250px;font-size:12px}
+.hud h4{font-size:10px;letter-spacing:.28em;color:var(--cyan);font-weight:600;margin-bottom:12px;display:flex;justify-content:space-between}
+.hud .row{display:flex;justify-content:space-between;gap:20px;padding:5px 0;border-top:1px solid rgba(0,240,255,.07)}
+.hud .row span{color:var(--muted);letter-spacing:.1em}
+.hud .row b{font-weight:400;color:var(--text);font-variant-numeric:tabular-nums}
+.hud .dms{font-size:10.5px;color:var(--muted);margin-top:8px;letter-spacing:.06em}
+.controls{position:absolute;top:16px;right:16px;z-index:5;display:flex;flex-direction:column;gap:8px}
+.ctl{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:12px;letter-spacing:.08em;border-radius:12px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:all .2s;text-align:left}
+.ctl:hover{border-color:var(--line-strong)}
+.ctl[aria-pressed="true"]{border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 18px rgba(0,240,255,.25)}
+.ctl svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;flex:none}
+.ctl:disabled{opacity:.35;cursor:not-allowed}
+.compass{position:absolute;right:16px;bottom:44px;z-index:5;width:56px;height:56px;border-radius:50%;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);display:grid;place-items:center}
+.compass svg{width:40px;height:40px;transition:transform .1s linear}
+.status{position:absolute;left:16px;bottom:16px;z-index:5;display:flex;align-items:center;gap:10px;font-size:11px;letter-spacing:.2em;padding:9px 14px;border-radius:999px;background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px)}
+.status .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status.on .dot{background:var(--green);box-shadow:0 0 10px var(--green);animation:blink 1.4s infinite}
+.status.demo .dot{background:var(--magenta);box-shadow:0 0 10px var(--magenta);animation:blink 1.4s infinite}
+.intro{position:absolute;inset:0;z-index:8;display:grid;place-items:center;align-content:center;text-align:center;gap:18px;padding:24px;background:radial-gradient(ellipse at center,rgba(3,5,10,.35),rgba(3,5,10,.82))}
+.intro h3{font-size:clamp(28px,3.4vw,46px);letter-spacing:-.02em}
+.intro p{color:var(--muted);max-width:440px;line-height:1.6}
+.intro .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.intro .note{font-size:12px;opacity:.75}
+.toast{position:absolute;left:50%;top:18px;transform:translate(-50%,-20px);z-index:9;padding:12px 18px;border-radius:12px;font-size:13px;max-width:min(520px,calc(100% - 32px));background:rgba(40,8,30,.85);border:1px solid rgba(255,43,214,.5);opacity:0;pointer-events:none;transition:all .35s;text-align:center;line-height:1.5}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.ok{background:rgba(4,30,22,.85);border-color:rgba(57,255,136,.5)}
+.maplibregl-ctrl-attrib{background:rgba(3,5,10,.6)!important;color:var(--muted)!important;font-size:10px}
+.maplibregl-ctrl-attrib a{color:var(--muted)!important}
+.maplibregl-ctrl-attrib-button{filter:invert(1)}
+
+/* position marker */
+.me{width:120px;height:120px;position:relative;pointer-events:none}
+.me-dot{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:var(--cyan);border:3px solid #fff;box-shadow:0 0 18px var(--cyan),0 0 40px var(--cyan)}
+.me-pulse{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;background:rgba(0,240,255,.5);animation:pulse 2s ease-out infinite}
+.me-cone{position:absolute;left:50%;top:50%;width:0;height:0;margin-left:-34px;margin-top:-60px;border-left:34px solid transparent;border-right:34px solid transparent;border-top:60px solid rgba(0,240,255,.0);opacity:0;transition:opacity .4s}
+.me.has-heading .me-cone{opacity:1}
+.me-cone::before{content:"";position:absolute;left:-34px;top:-60px;width:68px;height:60px;background:radial-gradient(ellipse at 50% 100%,rgba(0,240,255,.55),transparent 70%);clip-path:polygon(0 0,100% 0,50% 100%)}
+@keyframes pulse{0%{transform:scale(1);opacity:.9}100%{transform:scale(5.5);opacity:0}}
+
+/* ---------- footer ---------- */
+footer{position:relative;z-index:3;background:var(--bg);padding:120px clamp(16px,6vw,96px) 40px;text-align:center;overflow:hidden}
+footer h2{font-size:clamp(48px,10vw,160px);letter-spacing:-.05em;line-height:.9;margin-bottom:40px}
+footer .meta{margin-top:90px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:12px;letter-spacing:.12em;border-top:1px solid var(--line);padding-top:26px}
+
+/* ---------- responsive ---------- */
+@media (max-width:980px){
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .stats{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:640px){
+  .nav nav a:not(.btn-sm){display:none}
+  .hero-hud{display:none}
+  .grid,.stats{grid-template-columns:1fr}
+  .step{top:auto;bottom:9vh;transform:none;padding:22px;border-radius:var(--radius);background:rgba(3,5,10,.66);border:1px solid var(--line);backdrop-filter:blur(10px)}
+  .step.left,.step.right{left:16px;right:16px;width:auto}
+  .progress{display:none}
+  .hud{min-width:0;left:10px;top:10px;padding:12px 14px;font-size:11px}
+  .hud .dms,.hud .row.opt{display:none}
+  .controls{top:10px;right:10px}
+  .ctl span{display:none}
+  .ctl{padding:10px}
+  .compass{right:10px;bottom:40px;width:48px;height:48px}
+  .status{left:10px;bottom:10px}
+  .map-shell{height:78vh;border-radius:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation-duration:.01ms!important;animation-iteration-count:1!important}
+}
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="ring"></div>
+  <p class="mono">ADQUIRIENDO SATÉLITES <b id="ldNum">00</b>/24</p>
+</div>
+
+<canvas id="webgl" aria-hidden="true"></canvas>
+<div class="vignette"></div>
+
+<header class="nav">
+  <a href="#hero" class="logo">ORBIT <i></i></a>
+  <nav>
+    <a href="#story">Tecnología</a>
+    <a href="#stats">Precisión</a>
+    <a href="#features">Funciones</a>
+    <a href="#live" class="btn-sm">Probar en vivo</a>
+  </nav>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section id="hero">
+    <p class="eyebrow mono reveal">// SISTEMA DE NAVEGACIÓN GLOBAL</p>
+    <h1 class="title">
+      <span class="line"><span>Navega</span></span>
+      <span class="line"><span>el planeta</span></span>
+      <span class="line"><span>en <em>3D</em></span></span>
+    </h1>
+    <p class="lead reveal">Desde la órbita hasta tu calle. Un GPS que no solo te dice dónde estás: te lo muestra en tres dimensiones, en tiempo real.</p>
+    <div class="cta reveal">
+      <a href="#live" class="btn">Activar mi GPS
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a href="#story" class="btn ghost">Cómo funciona</a>
+    </div>
+    <div class="hero-hud mono">
+      <div>UTC <b id="utc">--:--:--</b></div>
+      <div>SATÉLITES VISIBLES <b id="satCount">--</b></div>
+      <div>SEÑAL <b id="signal">▮▮▮▮▯</b></div>
+    </div>
+    <div class="scroll-hint mono">SCROLL</div>
+  </section>
+
+  <!-- STORY -->
+  <section id="story">
+    <div class="sticky">
+      <div class="progress"><i><b></b></i><i><b></b></i><i><b></b></i></div>
+
+      <article class="step right" data-step="0">
+        <p class="num mono">01</p>
+        <h2>La <em>constelación</em></h2>
+        <p class="lead">Más de 120 satélites de navegación orbitan la Tierra a unos 20.000 km de altura. Tu dispositivo escucha a varios de ellos al mismo tiempo.</p>
+        <div class="tags mono"><span>GPS</span><span>GALILEO</span><span>GLONASS</span><span>BEIDOU</span></div>
+      </article>
+
+      <article class="step left" data-step="1">
+        <p class="num mono">02</p>
+        <h2>Trilateración <em>exacta</em></h2>
+        <p class="lead">Midiendo cuánto tarda la señal de al menos cuatro satélites en llegar, se calcula tu posición: latitud, longitud y altitud.</p>
+        <div class="tags mono"><span>4+ SEÑALES</span><span>RELOJ ATÓMICO</span><span>±3 M</span></div>
+      </article>
+
+      <article class="step right" data-step="2">
+        <p class="num mono">03</p>
+        <h2>Rutas que <em>conectan</em></h2>
+        <p class="lead">Cada punto se une con el siguiente. Traza recorridos, sigue trayectos en vivo y explora cualquier ciudad en tres dimensiones.</p>
+        <div class="tags mono"><span>TIEMPO REAL</span><span>RASTRO</span><span>RUMBO</span></div>
+      </article>
+    </div>
+  </section>
+
+  <!-- STATS -->
+  <section id="stats">
+    <p class="eyebrow mono">// LOS NÚMEROS</p>
+    <h2>Ingeniería orbital, <em>en la palma de tu mano</em></h2>
+    <div class="stats">
+      <div class="stat"><div class="v"><span class="count" data-to="120">0</span><small>+</small></div><p>Satélites de navegación en órbita entre las cuatro constelaciones.</p></div>
+      <div class="stat"><div class="v">±<span class="count" data-to="3">0</span><small>m</small></div><p>Precisión típica de un teléfono a cielo abierto.</p></div>
+      <div class="stat"><div class="v"><span class="count" data-to="20200">0</span><small>km</small></div><p>Altitud aproximada de la órbita de los satélites GPS.</p></div>
+      <div class="stat"><div class="v"><span class="count" data-to="1">0</span><small>Hz</small></div><p>Actualizaciones de posición por segundo en el modo en vivo.</p></div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <div class="head">
+      <p class="eyebrow mono">// FUNCIONES</p>
+      <h2>Todo el planeta, <em>a escala real</em></h2>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V9l5-3v15M10 21V4l9 4v13M14 10h2M14 14h2M7 12h1M7 16h1"/></svg>
+        <h3>Edificios 3D</h3>
+        <p>Cada edificio extruido con su altura real e iluminado según lo alto que es.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 24 24"><path d="M2 20l6-10 4 6 3-4 7 8z"/><circle cx="17" cy="6" r="2"/></svg>
+        <h3>Relieve real</h3>
+        <p>Montañas y valles con datos de elevación de todo el mundo.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>
+        <h3>Rastreo en vivo</h3>
+        <p>Posición, velocidad, rumbo y altitud actualizados cada segundo.</p>
+      </div>
+      <div class="card">
+        <svg viewBox="0 0 24 24"><path d="M4 7l4-4 4 4-4 4zM12 15l4-4 4 4-4 4zM9 10l5 5M3 21l4-4"/></svg>
+        <h3>Vista satélite</h3>
+        <p>Cambia entre el mapa neón y las imágenes satelitales con un toque.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVE MAP -->
+  <section id="live">
+    <div class="live-head">
+      <p class="eyebrow mono">// MÓDULO EN VIVO</p>
+      <h2>Tu ubicación, <em>en tiempo real</em></h2>
+      <p class="lead">Activa el GPS de tu dispositivo y vuela desde el espacio hasta tu calle.</p>
+    </div>
+
+    <div class="map-shell" data-lenis-prevent>
+      <div id="map"></div>
+
+      <div class="hud glass mono" id="hud">
+        <h4><span>TELEMETRÍA</span><span id="hudMode">—</span></h4>
+        <div class="row"><span>LAT</span><b id="hLat">—</b></div>
+        <div class="row"><span>LON</span><b id="hLon">—</b></div>
+        <div class="row"><span>ALT</span><b id="hAlt">—</b></div>
+        <div class="row"><span>VEL</span><b id="hSpd">—</b></div>
+        <div class="row opt"><span>RUMBO</span><b id="hHdg">—</b></div>
+        <div class="row opt"><span>PRECISIÓN</span><b id="hAcc">—</b></div>
+        <div class="row opt"><span>RECORRIDO</span><b id="hDist">—</b></div>
+        <div class="dms" id="hDms"></div>
+      </div>
+
+      <div class="controls">
+        <button class="ctl" id="cFollow" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span>Seguir</span>
+        </button>
+        <button class="ctl" id="cOrbit" aria-pressed="false" disabled>
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg><span>Orbitar</span>
+        </button>
+        <button class="ctl" id="c3d" aria-pressed="true">
+          <svg viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg><span>Vista 3D</span>
+        </button>
+        <button class="ctl" id="cSat" aria-pressed="false">
+          <svg viewBox="0 0 24 24"><path d="M4 7l4-4 4 4-4 4zM12 15l4-4 4 4-4 4zM9 10l5 5"/></svg><span>Satélite</span>
+        </button>
+        <button class="ctl" id="cStop" disabled>
+          <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg><span>Detener</span>
+        </button>
+      </div>
+
+      <button class="compass" id="compass" title="Orientar al norte" aria-label="Orientar al norte">
+        <svg viewBox="0 0 40 40" id="compassSvg">
+          <circle cx="20" cy="20" r="18" fill="none" stroke="rgba(0,240,255,.25)"/>
+          <path d="M20 5l5 15h-10z" fill="#ff2bd6"/>
+          <path d="M20 35l-5-15h10z" fill="rgba(232,246,255,.6)"/>
+          <text x="20" y="4" font-size="5" text-anchor="middle" fill="#e8f6ff" font-family="JetBrains Mono">N</text>
+        </svg>
+      </button>
+
+      <div class="status mono" id="status"><span class="dot"></span><span id="statusText">EN ESPERA</span></div>
+
+      <div class="intro" id="mapIntro">
+        <p class="eyebrow mono" style="margin:0">// LISTO PARA DESPEGAR</p>
+        <h3>¿Dónde estás <em>ahora</em>?</h3>
+        <p>Pulsa el botón, acepta el permiso de ubicación y el mapa volará hasta tu posición exacta.</p>
+        <div class="row">
+          <button class="btn" id="btnLocate">Activar mi ubicación</button>
+          <button class="btn ghost" id="btnDemo">Ver demo</button>
+        </div>
+        <p class="note">Tu ubicación se procesa solo en tu navegador y no se guarda.</p>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p class="eyebrow mono">// FIN DE LA TRANSMISIÓN</p>
+  <h2>El mundo es<br><em>tu mapa.</em></h2>
+  <a href="#live" class="btn">Volver al mapa</a>
+  <div class="meta mono">
+    <span>ORBIT © 2026</span>
+    <span>THREE.JS · GSAP · MAPLIBRE</span>
+    <span>HECHO CON CLAUDE CODE</span>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js"></script>
+<script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"></script>
+
+<!-- ======================= SCROLL + UI ======================= -->
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Shared state read by the WebGL globe (module script below)
+  const G = window.G = {
+    ready: false,
+    visible: true,
+    state: { camZ: 3.0, shiftX: 0.75, focus: 0, sats: 0.4, beams: 0, arcs: 0.25, dim: 1 }
+  };
+
+  // ---------- loader ----------
+  const ldNum = document.getElementById('ldNum');
+  let ld = 0;
+  const ldTimer = setInterval(() => {
+    ld = Math.min(24, ld + 1 + Math.floor(Math.random() * 3));
+    ldNum.textContent = String(ld).padStart(2, '0');
+  }, 70);
+  function hideLoader() {
+    if (hideLoader.done) return; hideLoader.done = true;
+    clearInterval(ldTimer); ldNum.textContent = '24';
+    gsap.to('#loader', { autoAlpha: 0, duration: .8, delay: .25, ease: 'power2.out' });
+    gsap.to('.title .line > span', { y: 0, duration: 1.3, stagger: .12, ease: 'expo.out', delay: .35 });
+    gsap.from('#hero .reveal', { y: 30, autoAlpha: 0, duration: 1, stagger: .12, ease: 'power3.out', delay: .7 });
+  }
+  window.addEventListener('globe-ready', hideLoader);
+  setTimeout(hideLoader, 6000); // never stay stuck if a CDN is slow
+
+  // ---------- smooth scroll ----------
+  gsap.registerPlugin(ScrollTrigger);
+  let lenis = null;
+  if (window.Lenis && !reduce) {
+    lenis = new Lenis({ lerp: 0.09 });
+    lenis.on('scroll', ScrollTrigger.update);
+    gsap.ticker.add(t => lenis.raf(t * 1000));
+    gsap.ticker.lagSmoothing(0);
+  }
+  document.querySelectorAll('a[href^="#"]').forEach(a => a.addEventListener('click', e => {
+    const el = document.querySelector(a.getAttribute('href'));
+    if (!el) return;
+    e.preventDefault();
+    if (lenis) lenis.scrollTo(el, { duration: 1.8 }); else el.scrollIntoView({ behavior: 'smooth' });
+  }));
+
+  // ---------- master scroll timeline: drives the globe + story text ----------
+  const S = G.state;
+  const tl = gsap.timeline({
+    defaults: { ease: 'none' },
+    scrollTrigger: { trigger: '#hero', start: 'top top', endTrigger: '#stats', end: 'bottom bottom', scrub: 1 }
+  });
+  // unit 0→1: hero → constellation
+  tl.to(S, { camZ: 4.4, shiftX: -0.85, sats: 1, arcs: 0.08, duration: 1 }, 0)
+  // 1→2: constellation → trilateration (zoom on a city)
+    .to(S, { camZ: 2.5, shiftX: 0.6, focus: 1, sats: 0.9, beams: 1, duration: 1 }, 1)
+  // 2→3: → routes
+    .to(S, { camZ: 3.1, shiftX: -0.7, focus: 0, sats: 0.3, beams: 0, arcs: 1, duration: 1 }, 2)
+  // 3→4: → stats
+    .to(S, { camZ: 5.4, shiftX: 0, sats: 0.6, arcs: 0.5, dim: 0.55, duration: 1 }, 3);
+
+  const steps = gsap.utils.toArray('.step');
+  // GSAP owns the transform, so re-apply the vertical centering through yPercent (mobile pins them to the bottom instead)
+  gsap.set(steps, { yPercent: matchMedia('(max-width:640px)').matches ? 0 : -50, y: 0 });
+  const bars = gsap.utils.toArray('.progress b');
+  const windows = [[0.55, 1.45], [1.55, 2.45], [2.55, 3.2]];
+  steps.forEach((el, i) => {
+    const [a, b] = windows[i];
+    tl.fromTo(el, { autoAlpha: 0, y: 60 }, { autoAlpha: 1, y: 0, duration: 0.3, ease: 'power2.out' }, a)
+      .to(el, { autoAlpha: 0, y: -60, duration: 0.25, ease: 'power2.in' }, b - 0.25)
+      .fromTo(bars[i], { scaleY: 0 }, { scaleY: 1, duration: b - a }, a);
+  });
+  gsap.to('.scroll-hint, .hero-hud', { autoAlpha: 0, scrollTrigger: { trigger: '#hero', start: 'top top', end: '30% top', scrub: true } });
+  gsap.to('#hero .title, #hero .lead, #hero .cta, #hero .eyebrow', {
+    y: -120, autoAlpha: 0, stagger: .03,
+    scrollTrigger: { trigger: '#hero', start: '20% top', end: 'bottom top', scrub: true }
+  });
+
+  // fade the WebGL globe out before the live map
+  ScrollTrigger.create({
+    trigger: '#features', start: 'top bottom', end: 'bottom top', scrub: true,
+    onUpdate: self => {
+      const o = 1 - Math.min(1, self.progress * 1.4) * 0.85;
+      document.getElementById('webgl').style.opacity = o;
+    }
+  });
+  ScrollTrigger.create({
+    trigger: '#live', start: 'top top', endTrigger: 'footer', end: 'bottom bottom',
+    onToggle: self => { G.visible = !self.isActive; }
+  });
+
+  // hide the nav while scrolling down, bring it back on scroll up
+  const nav = document.querySelector('.nav');
+  ScrollTrigger.create({ start: 0, end: 'max', onUpdate: self => nav.classList.toggle('away', self.direction === 1 && self.scroll() > 120) });
+
+  // ---------- stats counters ----------
+  document.querySelectorAll('.count').forEach(el => {
+    const to = +el.dataset.to, o = { v: 0 };
+    ScrollTrigger.create({
+      trigger: el, start: 'top 85%', once: true,
+      onEnter: () => gsap.to(o, { v: to, duration: 2, ease: 'power3.out', onUpdate: () => el.textContent = Math.round(o.v).toLocaleString('es') })
+    });
+  });
+  gsap.from('.stat', { y: 40, autoAlpha: 0, stagger: .1, duration: 1, ease: 'power3.out', scrollTrigger: { trigger: '.stats', start: 'top 80%' } });
+  gsap.from('.card', { y: 60, autoAlpha: 0, stagger: .1, duration: 1, ease: 'power3.out', scrollTrigger: { trigger: '.grid', start: 'top 80%' } });
+  gsap.from('.live-head > *', { y: 40, autoAlpha: 0, stagger: .1, duration: 1, ease: 'power3.out', scrollTrigger: { trigger: '#live', start: 'top 70%' } });
+
+  // ---------- card tilt + spotlight ----------
+  document.querySelectorAll('.card').forEach(card => {
+    card.addEventListener('pointermove', e => {
+      const r = card.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      card.style.setProperty('--mx', x * 100 + '%'); card.style.setProperty('--my', y * 100 + '%');
+      gsap.to(card, { rotateY: (x - .5) * 10, rotateX: (.5 - y) * 10, transformPerspective: 800, duration: .4 });
+    });
+    card.addEventListener('pointerleave', () => gsap.to(card, { rotateX: 0, rotateY: 0, duration: .6 }));
+  });
+
+  // ---------- hero HUD ----------
+  const utc = document.getElementById('utc'), sc = document.getElementById('satCount'), sig = document.getElementById('signal');
+  setInterval(() => {
+    utc.textContent = new Date().toISOString().slice(11, 19);
+    sc.textContent = 9 + Math.floor(Math.random() * 4);
+    const n = 3 + Math.floor(Math.random() * 2);
+    sig.textContent = '▮'.repeat(n) + '▯'.repeat(5 - n);
+  }, 1000);
+
+  window.addEventListener('load', () => ScrollTrigger.refresh());
+  document.fonts && document.fonts.ready.then(() => ScrollTrigger.refresh());
+})();
+</script>
+
+<!-- ======================= LIVE GPS MAP ======================= -->
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const toastEl = $('toast');
+  let toastT;
+  function toast(msg, ok) {
+    toastEl.textContent = msg;
+    toastEl.className = 'toast show' + (ok ? ' ok' : '');
+    clearTimeout(toastT); toastT = setTimeout(() => toastEl.className = 'toast', 5200);
+  }
+  if (!window.maplibregl) { toast('No se pudo cargar el motor de mapas. Revisa tu conexión.'); return; }
+
+  const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  const EMPTY = { type: 'FeatureCollection', features: [] };
+
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: 'https://tiles.openfreemap.org/styles/dark',
+    center: [-70, 15], zoom: 1.5, pitch: 0, maxPitch: 85,
+    attributionControl: { compact: true },
+    canvasContextAttributes: { antialias: true }
+  });
+  window.gpsMap = map; // handy for debugging from the console
+
+  let styleReady = false;
+  map.on('style.load', () => {
+    map.setProjection({ type: 'globe' });
+    map.setSky({
+      'sky-color': '#03050a', 'horizon-color': '#0a3550', 'fog-color': '#03050a',
+      'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.7,
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 8, 1, 12, 0]
+    });
+    const layers = map.getStyle().layers;
+    const firstSymbol = (layers.find(l => l.type === 'symbol') || {}).id;
+
+    // re-tint the base style toward the neon palette
+    layers.forEach(l => {
+      try {
+        if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#02060c');
+        else if (l['source-layer'] === 'water' && l.type === 'fill') map.setPaintProperty(l.id, 'fill-color', '#04192b');
+        else if (l['source-layer'] === 'transportation' && l.type === 'line' && !/casing|rail|path|bridge/.test(l.id))
+          map.setPaintProperty(l.id, 'line-color', /motorway|major|trunk|primary/.test(l.id) ? '#156a8c' : '#0d3147');
+      } catch (e) { /* some layers use data-driven colors we don't touch */ }
+    });
+
+    map.addSource('sat', { type: 'raster', tiles: [ESRI], tileSize: 256, maxzoom: 19, attribution: 'Imágenes © Esri' });
+    map.addLayer({ id: 'sat', type: 'raster', source: 'sat', layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0.9, 'raster-saturation': -0.25, 'raster-brightness-max': 0.85 } }, firstSymbol);
+
+    map.addSource('dem', { type: 'raster-dem', tiles: [TERRAIN], encoding: 'terrarium', tileSize: 256, maxzoom: 14,
+      attribution: 'Relieve © Mapzen/AWS' });
+
+    // neon 3D buildings
+    map.addLayer({
+      id: 'b3d', type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building', minzoom: 13.5,
+      paint: {
+        'fill-extrusion-color': ['interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 8],
+          0, '#081726', 15, '#0c3352', 40, '#0a7fa3', 90, '#00e1ff', 200, '#ff2bd6'],
+        'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13.5, 0, 15, ['coalesce', ['get', 'render_height'], 8]],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+        'fill-extrusion-opacity': 0.9,
+        'fill-extrusion-vertical-gradient': true
+      }
+    }, firstSymbol);
+
+    // accuracy circle + trail
+    map.addSource('acc', { type: 'geojson', data: EMPTY });
+    map.addLayer({ id: 'acc-fill', type: 'fill', source: 'acc', paint: { 'fill-color': '#00f0ff', 'fill-opacity': 0.1 } });
+    map.addLayer({ id: 'acc-line', type: 'line', source: 'acc', paint: { 'line-color': '#00f0ff', 'line-opacity': 0.55, 'line-width': 1.2, 'line-dasharray': [2, 2] } });
+    map.addSource('trail', { type: 'geojson', data: EMPTY, lineMetrics: true });
+    map.addLayer({ id: 'trail-glow', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-color': '#39ff88', 'line-width': 14, 'line-blur': 10, 'line-opacity': 0.45 } });
+    map.addLayer({ id: 'trail', type: 'line', source: 'trail', layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: { 'line-width': 4, 'line-gradient': ['interpolate', ['linear'], ['line-progress'], 0, 'rgba(0,240,255,0.2)', 1, '#39ff88'] } });
+    styleReady = true;
+  });
+
+  // ---------- marker ----------
+  const meEl = document.createElement('div');
+  meEl.className = 'me';
+  meEl.innerHTML = '<div class="me-cone"></div><div class="me-pulse"></div><div class="me-dot"></div>';
+  const marker = new maplibregl.Marker({ element: meEl, rotationAlignment: 'map', pitchAlignment: 'map' });
+
+  // ---------- geo helpers ----------
+  const R = 6371008.8, rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+  function dist(a, b) {
+    const dLat = rad(b[1] - a[1]), dLon = rad(b[0] - a[0]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[1])) * Math.cos(rad(b[1])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+  function bearing(a, b) {
+    const y = Math.sin(rad(b[0] - a[0])) * Math.cos(rad(b[1]));
+    const x = Math.cos(rad(a[1])) * Math.sin(rad(b[1])) - Math.sin(rad(a[1])) * Math.cos(rad(b[1])) * Math.cos(rad(b[0] - a[0]));
+    return (deg(Math.atan2(y, x)) + 360) % 360;
+  }
+  function circle(c, m, n = 72) {
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n * Math.PI * 2;
+      pts.push([c[0] + (m * Math.sin(t)) / (111320 * Math.cos(rad(c[1]))), c[1] + (m * Math.cos(t)) / 110540]);
+    }
+    return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [pts] } };
+  }
+  const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+  function dms(v, pos, neg) {
+    const s = v >= 0 ? pos : neg; v = Math.abs(v);
+    const d = Math.floor(v), mF = (v - d) * 60, m = Math.floor(mF), sec = ((mF - m) * 60).toFixed(1);
+    return `${d}°${String(m).padStart(2, '0')}'${sec.padStart(4, '0')}"${s}`;
+  }
+  const CARD = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+
+  // ---------- tracking state ----------
+  let mode = null;            // 'gps' | 'demo' | null
+  let watchId = null;
+  let target = null;          // latest fix {lng,lat,alt,speed,heading,acc}
+  let disp = null;            // smoothed display position
+  let flying = false, follow = false, orbit = false, is3d = true;
+  let trail = [], travelled = 0, lastTrailPt = null, trailDirty = false;
+  let prevFix = null, lastAccT = 0, trailT = 0;
+
+  function setPressed(el, on) { el.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+  function setFollow(on) { follow = on; setPressed($('cFollow'), on); }
+  function setOrbit(on) { orbit = on; setPressed($('cOrbit'), on); }
+  function setStatus(text, cls) { $('statusText').textContent = text; $('status').className = 'status mono ' + (cls || ''); }
+
+  function onFix(f) {
+    // derive heading/speed when the device doesn't provide them
+    if (prevFix) {
+      const d = dist([prevFix.lng, prevFix.lat], [f.lng, f.lat]);
+      const dt = (f.t - prevFix.t) / 1000;
+      if (f.heading == null && d > 2) f.heading = bearing([prevFix.lng, prevFix.lat], [f.lng, f.lat]);
+      if (f.speed == null && dt > 0) f.speed = d / dt;
+    }
+    if (f.heading == null && target) f.heading = target.heading;
+    prevFix = f;
+    target = f;
+
+    const p = [f.lng, f.lat];
+    if (!lastTrailPt || dist(lastTrailPt, p) > 3) {
+      if (lastTrailPt) travelled += dist(lastTrailPt, p);
+      trail.push(p); lastTrailPt = p; trailDirty = true;
+    }
+    // GeoJSON re-tiling runs in a worker; updating faster than ~1 Hz starves it and nothing renders
+    if (styleReady && f.t - lastAccT > 1000) { lastAccT = f.t; map.getSource('acc').setData(circle(p, Math.max(f.acc || 5, 3))); }
+
+    if (!disp) { // first fix → cinematic fly-in
+      disp = { ...f };
+      marker.setLngLat(p).addTo(map);
+      $('mapIntro').style.pointerEvents = 'none';
+      gsap.to('#mapIntro', { autoAlpha: 0, duration: .6 });
+      ['cFollow', 'cOrbit', 'cStop'].forEach(id => $(id).disabled = false);
+      flying = true;
+      enableTerrain(is3d);
+      map.flyTo({ center: p, zoom: 17.2, pitch: is3d ? 64 : 0, bearing: -25, duration: 7000, curve: 1.6, essential: true });
+      map.once('moveend', () => {
+        flying = false; setFollow(true); setOrbit(mode === 'gps');
+        // MapLibre quirk: terrain enabled mid-flight from the globe leaves GeoJSON layers without tiles; re-arming it fixes that
+        if (is3d) { enableTerrain(false); enableTerrain(true); }
+      });
+    }
+  }
+
+  function enableTerrain(on) {
+    if (!styleReady) return;
+    try { map.setTerrain(on ? { source: 'dem', exaggeration: 1.15 } : null); } catch (e) { /* terrain optional */ }
+  }
+
+  // ---------- real GPS ----------
+  function startGPS() {
+    if (!('geolocation' in navigator)) { toast('Tu navegador no tiene GPS disponible. Prueba el modo demo.'); return; }
+    if (!window.isSecureContext) { toast('El GPS solo funciona en https o en localhost. Abre la página con el servidor local.'); return; }
+    stop();
+    mode = 'gps';
+    setStatus('BUSCANDO SEÑAL…', 'on'); $('hudMode').textContent = 'GPS';
+    watchId = navigator.geolocation.watchPosition(pos => {
+      const c = pos.coords;
+      setStatus('GPS ACTIVO', 'on');
+      onFix({
+        lng: c.longitude, lat: c.latitude, t: pos.timestamp || Date.now(),
+        alt: c.altitude, acc: c.accuracy,
+        speed: (c.speed != null && !isNaN(c.speed)) ? c.speed : null,
+        heading: (c.heading != null && !isNaN(c.heading) && c.speed > 0.5) ? c.heading : null
+      });
+    }, err => {
+      const msg = { 1: 'Permiso de ubicación denegado. Actívalo en la configuración del navegador o prueba el modo demo.',
+                    2: 'No se pudo determinar tu ubicación. Intenta al aire libre o usa el modo demo.',
+                    3: 'La señal tardó demasiado. Inténtalo de nuevo.' }[err.code] || err.message;
+      toast(msg);
+      if (!disp) { stop(); }
+    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+  }
+
+  // ---------- demo: simulated drive along Paseo de la Reforma, CDMX ----------
+  // centerline sampled from the OpenStreetMap geometry of the avenue (Chapultepec → Alameda)
+  const ROUTE = [
+    [-99.18272, 19.42443], [-99.18199, 19.42416], [-99.18061, 19.42406], [-99.17857, 19.42363],
+    [-99.17661, 19.42342], [-99.17564, 19.42339], [-99.17507, 19.42342], [-99.17446, 19.42423],
+    [-99.17248, 19.42473], [-99.17162, 19.42509], [-99.17121, 19.42533], [-99.17056, 19.42605],
+    [-99.1683, 19.42652], [-99.1678, 19.42683], [-99.16731, 19.42737], [-99.16652, 19.42796],
+    [-99.16386, 19.42872], [-99.16341, 19.4291], [-99.16234, 19.4294], [-99.16191, 19.42986],
+    [-99.16064, 19.43017], [-99.15992, 19.43038], [-99.15917, 19.43092], [-99.15848, 19.43121],
+    [-99.15792, 19.43155], [-99.15678, 19.43207], [-99.15521, 19.4328], [-99.15453, 19.43306],
+    [-99.1542, 19.43335], [-99.15315, 19.43366], [-99.15046, 19.43512], [-99.14942, 19.43564]
+  ];
+  let demoRaf = null;
+  function startDemo() {
+    stop();
+    mode = 'demo';
+    setStatus('SIMULACIÓN', 'demo'); $('hudMode').textContent = 'DEMO';
+    let route = ROUTE.slice(), cum = [0];
+    const build = () => { cum = [0]; for (let i = 1; i < route.length; i++) cum.push(cum[i - 1] + dist(route[i - 1], route[i])); };
+    build();
+    let s = 0, last = performance.now(), t0 = last, lastEmit = 0;
+    const tick = now => {
+      const dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const speed = 13 + 4 * Math.sin((now - t0) / 4000); // ≈ 32–61 km/h
+      s += speed * dt;
+      if (s >= cum[cum.length - 1]) { route.reverse(); build(); s = 0; }
+      let i = 1; while (i < cum.length - 1 && cum[i] < s) i++;
+      const a = route[i - 1], b = route[i], k = (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1);
+      const p = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+      if (now - lastEmit > 250) { // emit fixes at 4 Hz like a fast receiver
+        lastEmit = now;
+        let alt = 2240;
+        try { const e = map.queryTerrainElevation(p); if (e > 1) alt = e / 1.15; } catch (e) {} // 0 while DEM tiles load
+        onFix({ lng: p[0], lat: p[1], t: Date.now(), alt, acc: 4 + Math.random() * 2, speed, heading: bearing(a, b) });
+      }
+      demoRaf = requestAnimationFrame(tick);
+    };
+    demoRaf = requestAnimationFrame(tick);
+  }
+
+  function stop() {
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    cancelAnimationFrame(demoRaf); demoRaf = null;
+    mode = null; target = null; disp = null; prevFix = null;
+    trail = []; travelled = 0; lastTrailPt = null; trailDirty = true;
+    marker.remove(); meEl.classList.remove('has-heading');
+    if (styleReady) map.getSource('acc').setData(EMPTY);
+    setFollow(false); setOrbit(false);
+    ['cFollow', 'cOrbit', 'cStop'].forEach(id => $(id).disabled = true);
+    setStatus('EN ESPERA'); $('hudMode').textContent = '—';
+    ['hLat', 'hLon', 'hAlt', 'hSpd', 'hHdg', 'hAcc', 'hDist'].forEach(id => $(id).textContent = '—');
+    $('hDms').textContent = '';
+  }
+
+  // ---------- controls ----------
+  $('btnLocate').onclick = startGPS;
+  $('btnDemo').onclick = startDemo;
+  $('cStop').onclick = () => {
+    stop();
+    $('mapIntro').style.pointerEvents = '';
+    gsap.to('#mapIntro', { autoAlpha: 1, duration: .5 });
+    map.flyTo({ center: map.getCenter(), zoom: 1.5, pitch: 0, bearing: 0, duration: 4000 });
+  };
+  $('cFollow').onclick = () => { setFollow(!follow); if (follow && disp) map.easeTo({ center: [disp.lng, disp.lat], duration: 800 }); };
+  $('cOrbit').onclick = () => { setOrbit(!orbit); if (orbit) setFollow(true); };
+  $('c3d').onclick = () => {
+    is3d = !is3d; setPressed($('c3d'), is3d);
+    enableTerrain(is3d && !!disp);
+    map.setLayoutProperty('b3d', 'visibility', is3d ? 'visible' : 'none');
+    map.easeTo({ pitch: is3d ? 64 : 0, duration: 1200 });
+  };
+  $('cSat').onclick = () => {
+    const on = $('cSat').getAttribute('aria-pressed') !== 'true';
+    setPressed($('cSat'), on);
+    map.setLayoutProperty('sat', 'visibility', on ? 'visible' : 'none');
+    map.setPaintProperty('b3d', 'fill-extrusion-opacity', on ? 0.55 : 0.9);
+  };
+  $('compass').onclick = () => { setOrbit(false); map.easeTo({ bearing: 0, duration: 800 }); };
+
+  // user drags → stop following; user rotates → stop orbiting
+  map.on('dragstart', () => { if (!flying) setFollow(false); });
+  map.on('rotatestart', e => { if (e.originalEvent) setOrbit(false); });
+  let interacting = false;
+  map.getCanvasContainer().addEventListener('pointerdown', () => interacting = true);
+  window.addEventListener('pointerup', () => interacting = false);
+
+  // ---------- render loop: smooth marker, camera, HUD ----------
+  let lastT = performance.now(), hudT = 0, mapVisible = false;
+  new IntersectionObserver(es => mapVisible = es[0].isIntersecting).observe($('map'));
+
+  function loop(now) {
+    const dt = Math.min(0.1, (now - lastT) / 1000); lastT = now;
+
+    if (!mode && mapVisible && !interacting && !map.isMoving() && map.getZoom() < 3.5) {
+      const c = map.getCenter(); // idle globe spin
+      map.setCenter([c.lng + dt * 6, c.lat]);
+    }
+
+    if (disp && target) {
+      const k = Math.min(1, dt * (mode === 'demo' ? 10 : 3));
+      disp.lng += (target.lng - disp.lng) * k;
+      disp.lat += (target.lat - disp.lat) * k;
+      if (target.heading != null) {
+        disp.heading = disp.heading == null ? target.heading : (disp.heading + angDiff(disp.heading, target.heading) * Math.min(1, dt * 4) + 360) % 360;
+      }
+      marker.setLngLat([disp.lng, disp.lat]);
+      if (disp.heading != null) { marker.setRotation(disp.heading); meEl.classList.add('has-heading'); }
+
+      if (follow && !flying && !interacting) {
+        let b = map.getBearing();
+        if (orbit) b += dt * 10;
+        else if (disp.heading != null && mode === 'demo') b += angDiff(b, disp.heading) * Math.min(1, dt * 1.5);
+        map.jumpTo({ center: [disp.lng, disp.lat], bearing: b });
+      }
+
+      if (trailDirty && styleReady && now - trailT > 1000) {
+        trailT = now;
+        map.getSource('trail').setData(trail.length > 1
+          ? { type: 'Feature', geometry: { type: 'LineString', coordinates: trail.concat([[disp.lng, disp.lat]]) } } : EMPTY);
+        trailDirty = trail.length > 1;
+      }
+
+      if (now - hudT > 200) {
+        hudT = now;
+        $('hLat').textContent = disp.lat.toFixed(6) + '°';
+        $('hLon').textContent = disp.lng.toFixed(6) + '°';
+        $('hAlt').textContent = target.alt != null ? Math.round(target.alt) + ' m' : 'N/D';
+        $('hSpd').textContent = target.speed != null ? (target.speed * 3.6).toFixed(1) + ' km/h' : '0.0 km/h';
+        $('hHdg').textContent = disp.heading != null ? Math.round(disp.heading) + '° ' + CARD[Math.round(disp.heading / 45) % 8] : '—';
+        $('hAcc').textContent = target.acc != null ? '±' + Math.round(target.acc) + ' m' : '—';
+        $('hDist').textContent = travelled < 1000 ? Math.round(travelled) + ' m' : (travelled / 1000).toFixed(2) + ' km';
+        $('hDms').textContent = dms(disp.lat, 'N', 'S') + '  ' + dms(disp.lng, 'E', 'O');
+      }
+    }
+    $('compassSvg').style.transform = `rotate(${-map.getBearing()}deg)`;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+
+<!-- ======================= WEBGL GLOBE ======================= -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+const G = window.G, S = G.state;
+const canvas = document.getElementById('webgl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0x03050a, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, innerWidth / innerHeight, 0.05, 200);
+camera.position.set(0, 0, S.camZ);
+
+const world = new THREE.Group(); scene.add(world);   // shifted left/right by scroll
+const tilt = new THREE.Group(); world.add(tilt);     // latitude tilt
+const spin = new THREE.Group(); tilt.add(spin);      // longitude spin
+
+// lat/lon → position on a sphere that matches SphereGeometry's UV mapping
+function ll(lat, lon, r = 1) {
+  const phi = (90 - lat) * Math.PI / 180, th = (lon + 180) * Math.PI / 180;
+  return new THREE.Vector3(-r * Math.sin(phi) * Math.cos(th), r * Math.cos(phi), r * Math.sin(phi) * Math.sin(th));
+}
+
+// ---------- earth ----------
+const IMG = 'https://unpkg.com/three-globe@2.41.12/example/img/';
+const loader = new THREE.TextureLoader(); loader.setCrossOrigin('anonymous');
+let pending = 2;
+const done = () => { if (--pending === 0) { earthMat.uniforms.uHas.value = 1; window.dispatchEvent(new Event('globe-ready')); } };
+const nightTex = loader.load(IMG + 'earth-night.jpg', done, undefined, done);
+const topoTex = loader.load(IMG + 'earth-topology.png', done, undefined, done);
+nightTex.anisotropy = topoTex.anisotropy = 8;
+
+const earthMat = new THREE.ShaderMaterial({
+  uniforms: { night: { value: nightTex }, topo: { value: topoTex }, uHas: { value: 0 }, uDim: { value: 1 }, uTime: { value: 0 } },
+  vertexShader: `
+    varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.);
+      vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: `
+    uniform sampler2D night; uniform sampler2D topo; uniform float uHas; uniform float uDim; uniform float uTime;
+    varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+    void main(){
+      vec3 tex = texture2D(night, vUv).rgb;
+      float lum = dot(tex, vec3(.3,.59,.11));
+      float land = smoothstep(.02,.08, texture2D(topo, vUv).r);
+      vec2 g = fract(vUv * vec2(480., 240.)) - .5;
+      float dotm = smoothstep(.3, .16, length(g));
+      vec3 col = vec3(.008,.02,.04);
+      col += vec3(.0,.28,.42) * land * dotm * .55 * uHas;
+      col += vec3(.0,.06,.1) * land * uHas;
+      vec3 lights = mix(vec3(0.,.85,1.), vec3(1.,.82,.45), smoothstep(.3,.85,lum));
+      col += lights * pow(lum, 1.6) * 2.6 * uHas;
+      float scan = smoothstep(.0,.02, abs(fract(vUv.y*2. - uTime*.05) - .5)) ;
+      col += vec3(0.,.4,.6) * (1. - scan) * .25;
+      float fres = pow(1. - max(dot(vN, vV), 0.), 2.6);
+      col += vec3(0.,.65,1.) * fres * .45;
+      gl_FragColor = vec4(col * uDim, 1.);
+    }`
+});
+const earth = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 128), earthMat);
+spin.add(earth);
+
+// lat/lon grid
+{
+  const pts = [];
+  for (let lat = -75; lat <= 75; lat += 15) for (let lon = -180; lon < 180; lon += 3) pts.push(ll(lat, lon, 1.004), ll(lat, lon + 3, 1.004));
+  for (let lon = -180; lon < 180; lon += 15) for (let lat = -90; lat < 90; lat += 3) pts.push(ll(lat, lon, 1.004), ll(lat + 3, lon, 1.004));
+  const grid = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false }));
+  spin.add(grid);
+}
+
+// atmosphere
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(1.16, 64, 64), new THREE.ShaderMaterial({
+  uniforms: { uDim: { value: 1 } },
+  vertexShader: `varying vec3 vN; void main(){ vN = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform float uDim; varying vec3 vN; void main(){ float i = pow(clamp(-dot(vN, vec3(0,0,1.)) * 1.9, 0., 1.), 4.); gl_FragColor = vec4(vec3(0.,.75,1.) * i * .75 * uDim, 1.); }`,
+  side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
+}));
+world.add(atmo);
+
+// ---------- cities ----------
+const CITIES = [
+  ['CDMX', 19.43, -99.13], ['Nueva York', 40.71, -74.0], ['Madrid', 40.42, -3.70], ['Buenos Aires', -34.6, -58.38],
+  ['Tokio', 35.68, 139.69], ['Londres', 51.5, -0.12], ['Bogotá', 4.71, -74.07], ['Sídney', -33.87, 151.21],
+  ['São Paulo', -23.55, -46.63], ['Lagos', 6.52, 3.38], ['Dubái', 25.2, 55.27], ['Lima', -12.05, -77.04],
+  ['Santiago', -33.45, -70.67], ['Los Ángeles', 34.05, -118.24], ['Singapur', 1.35, 103.82]
+];
+const FOCUS = CITIES[0];
+const pins = [];
+const ringGeo = new THREE.RingGeometry(0.012, 0.016, 48);
+CITIES.forEach(([name, lat, lon], i) => {
+  const p = ll(lat, lon, 1.002);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(i === 0 ? 0.011 : 0.007, 12, 12),
+    new THREE.MeshBasicMaterial({ color: i === 0 ? 0xff2bd6 : 0x39ff88 }));
+  dot.position.copy(p); spin.add(dot);
+  const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: i === 0 ? 0xff2bd6 : 0x00f0ff, transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+  ring.position.copy(p); ring.lookAt(p.clone().multiplyScalar(2)); spin.add(ring);
+  const beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([p, ll(lat, lon, i === 0 ? 1.12 : 1.05)]),
+    new THREE.LineBasicMaterial({ color: i === 0 ? 0xff2bd6 : 0x00f0ff, transparent: true, opacity: .7 }));
+  spin.add(beam);
+  pins.push({ ring, dot, off: Math.random() * 3, main: i === 0 });
+});
+
+// ---------- arcs ----------
+const arcs = [];
+const ARC_PAIRS = [[0,1],[0,2],[0,3],[0,4],[2,5],[1,5],[3,8],[6,11],[4,7],[2,9],[10,14],[13,4],[12,3],[0,6],[5,10],[8,2]];
+const arcMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 }, uAlpha: { value: 0 } },
+  vertexShader: `attribute float aOff; varying vec2 vUv; varying float vOff; void main(){ vUv = uv; vOff = aOff; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
+  fragmentShader: `uniform float uTime; uniform float uAlpha; varying vec2 vUv; varying float vOff;
+    void main(){ float head = fract(uTime * .28 + vOff); float d = head - vUv.x;
+      float a = smoothstep(.35, 0., d) * step(0., d) + .12;
+      vec3 c = mix(vec3(0.,.94,1.), vec3(.22,1.,.53), vUv.x);
+      gl_FragColor = vec4(c * 1.6, a * uAlpha); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+ARC_PAIRS.forEach(([a, b]) => {
+  const A = ll(CITIES[a][1], CITIES[a][2], 1.002), B = ll(CITIES[b][1], CITIES[b][2], 1.002);
+  const h = 1 + A.distanceTo(B) * 0.42;
+  const mid = A.clone().add(B).normalize().multiplyScalar(h);
+  const curve = new THREE.QuadraticBezierCurve3(A, mid, B);
+  const geo = new THREE.TubeGeometry(curve, 90, 0.0024, 6, false);
+  const off = new Float32Array(geo.attributes.position.count).fill(Math.random());
+  geo.setAttribute('aOff', new THREE.BufferAttribute(off, 1));
+  const m = new THREE.Mesh(geo, arcMat); spin.add(m); arcs.push(m);
+});
+
+// ---------- satellites ----------
+const sats = [];
+const orbitMat = new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: .15, blending: THREE.AdditiveBlending, depthWrite: false });
+const satBodyMat = new THREE.MeshBasicMaterial({ color: 0xe8f6ff });
+const satPanelMat = new THREE.MeshBasicMaterial({ color: 0x00c8ff, side: THREE.DoubleSide });
+const satGlowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0x00f0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+function glowTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+for (let o = 0; o < 6; o++) {
+  const r = 1.32 + o * 0.055;
+  const plane = new THREE.Group();
+  plane.rotation.set(Math.PI / 2 + (Math.random() - .5) * 1.1, Math.random() * Math.PI, (Math.random() - .5) * .6);
+  world.add(plane);
+  const ptsO = []; for (let i = 0; i <= 128; i++) { const t = i / 128 * Math.PI * 2; ptsO.push(new THREE.Vector3(Math.cos(t) * r, Math.sin(t) * r, 0)); }
+  plane.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ptsO), orbitMat));
+  for (let k = 0; k < 4; k++) {
+    const s = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.016, .016, .022), satBodyMat);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(.075, .014), satPanelMat);
+    const glow = new THREE.Sprite(satGlowMat); glow.scale.setScalar(.055);
+    s.add(body, panel, glow); plane.add(s);
+    sats.push({ obj: s, r, a: k / 4 * Math.PI * 2 + o, speed: .12 + o * .015 });
+  }
+}
+// trilateration beams: satellite → focus city
+const beamGeo = new THREE.BufferGeometry();
+beamGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(4 * 2 * 3), 3));
+const beamMat = new THREE.LineDashedMaterial({ color: 0xff2bd6, dashSize: .03, gapSize: .02, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+const beams = new THREE.LineSegments(beamGeo, beamMat); scene.add(beams);
+
+// ---------- stars ----------
+{
+  const n = 3500, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(18 + Math.random() * 40);
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xbfe9ff, size: .06, transparent: true, opacity: .8, depthWrite: false })));
+}
+
+// ---------- post ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.6, 0.45, 0.22);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------- interaction / resize ----------
+const mouse = { x: 0, y: 0, sx: 0, sy: 0 };
+addEventListener('pointermove', e => { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; });
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
+});
+
+// rotation that brings the focus city to face the camera
+const th = (FOCUS[2] + 180) * Math.PI / 180;
+const focusSpin = -Math.atan2(-Math.cos(th), Math.sin(th));
+const focusTilt = FOCUS[1] * Math.PI / 180;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+let spinAngle = focusSpin + 1.2, last = performance.now();
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), focusLocal = ll(FOCUS[1], FOCUS[2], 1.002);
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  if (!G.visible) return;
+  const t = now / 1000;
+  const mobile = innerWidth < 760;
+
+  // globe pose from scroll state
+  spinAngle += dt * 0.07 * (1 - S.focus * 0.95);
+  spin.rotation.y = spinAngle + wrap(focusSpin - spinAngle) * S.focus;
+  tilt.rotation.x = 0.32 * (1 - S.focus) + focusTilt * S.focus;
+  world.position.x = mobile ? 0 : S.shiftX;
+  world.position.y = mobile ? 0.28 : 0;
+
+  mouse.sx += (mouse.x - mouse.sx) * .05; mouse.sy += (mouse.y - mouse.sy) * .05;
+  camera.position.set(mouse.sx * .35, -mouse.sy * .25, S.camZ * (mobile ? 1.45 : 1));
+  camera.lookAt(0, 0, 0);
+
+  earthMat.uniforms.uTime.value = t;
+  earthMat.uniforms.uDim.value = S.dim;
+  atmo.material.uniforms.uDim.value = S.dim;
+  arcMat.uniforms.uTime.value = t;
+  arcMat.uniforms.uAlpha.value = S.arcs;
+  orbitMat.opacity = .16 * S.sats;
+  satGlowMat.opacity = S.sats;
+  satPanelMat.opacity = satBodyMat.opacity = S.sats;
+  satPanelMat.transparent = satBodyMat.transparent = true;
+
+  pins.forEach(p => {
+    const k = ((t + p.off) % 2.2) / 2.2;
+    const big = p.main ? 1 + S.focus * 2.5 : 1;
+    p.ring.scale.setScalar((1 + k * 3) * big);
+    p.ring.material.opacity = (1 - k) * (p.main ? 1 : .7);
+  });
+
+  // satellites move along their orbits
+  sats.forEach(s => {
+    s.a += dt * s.speed;
+    s.obj.position.set(Math.cos(s.a) * s.r, Math.sin(s.a) * s.r, 0);
+    s.obj.rotation.z = s.a;
+  });
+
+  // beams from the 4 satellites best placed above the focus city
+  scene.updateMatrixWorld();
+  if (S.beams > 0.01) {
+    earth.localToWorld(tmpA.copy(focusLocal));
+    const center = world.getWorldPosition(new THREE.Vector3());
+    const up = tmpA.clone().sub(center).normalize();
+    const best = sats.map(s => {
+      const w = s.obj.getWorldPosition(new THREE.Vector3());
+      return { w, score: w.clone().sub(center).normalize().dot(up) };
+    }).sort((a, b) => b.score - a.score).slice(0, 4);
+    const arr = beamGeo.attributes.position.array;
+    best.forEach((b, i) => { arr.set([tmpA.x, tmpA.y, tmpA.z, b.w.x, b.w.y, b.w.z], i * 6); });
+    beamGeo.attributes.position.needsUpdate = true;
+    beams.computeLineDistances();
+  }
+  beamMat.opacity = S.beams * (.7 + .3 * Math.sin(t * 6));
+
+  bloom.strength = 0.6 * S.dim;
+  composer.render();
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
