@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Calculadora de Ahorro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style type="text/tailwindcss">
+  @theme { --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif; }
+  @layer components {
+    .card  { @apply bg-white border border-slate-200 rounded-xl shadow-sm p-5; }
+    .h-sec { @apply text-xs font-semibold uppercase tracking-wider text-slate-500 mb-4 flex items-center gap-2; }
+    .lbl   { @apply text-sm font-medium text-slate-700 flex items-center gap-1.5 mb-1.5; }
+    .fld   { @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900
+                    focus:outline-none focus:ring-2 focus:ring-slate-400 focus:border-slate-400; }
+    .num   { @apply text-right tabular-nums; }
+  }
+</style>
+<style>
+  /* Tooltip de información */
+  .tip { position: relative; display: inline-flex; align-items: center; justify-content: center;
+         width: 16px; height: 16px; border-radius: 999px; border: 1px solid #94a3b8; color: #64748b;
+         font: 600 10px/1 Inter, sans-serif; font-style: italic; cursor: help; flex: none; }
+  .tip:hover, .tip:focus { border-color: #1e293b; color: #1e293b; outline: none; }
+  .tip::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 8px);
+         transform: translateX(-50%); width: 260px; padding: 10px 12px; border-radius: 8px;
+         background: #0f172a; color: #e2e8f0; font: 400 12px/1.5 Inter, sans-serif; font-style: normal;
+         text-transform: none; letter-spacing: 0; box-shadow: 0 8px 24px rgba(15,23,42,.25);
+         opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 50; white-space: normal; }
+  .tip:hover::after, .tip:focus::after { opacity: 1; }
+  .tip.tip-left::after { left: auto; right: -8px; transform: none; }
+  input[type=number]::-webkit-inner-spin-button { opacity: .4; }
+  body { background: #f1f5f9; }
+</style>
+</head>
+<body class="font-sans text-slate-900 antialiased">
+
+<!-- Barra superior -->
+<header class="bg-slate-900 text-white">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <img id="logoPreview" alt="" class="h-9 w-auto hidden rounded bg-white p-1">
+      <div id="logoFallback" class="h-9 w-9 rounded-md bg-emerald-500 grid place-items-center font-bold text-slate-900">N</div>
+      <div class="min-w-0">
+        <div id="agencyTitle" class="font-semibold leading-tight truncate"></div>
+        <div class="text-xs text-slate-400">Calculadora de ahorro por automatización</div>
+      </div>
+    </div>
+    <div class="ml-auto flex items-center gap-3">
+      <div class="inline-flex rounded-lg bg-slate-800 p-1 text-sm" role="group" aria-label="Moneda">
+        <button data-cur="CLP" class="cur px-3 py-1.5 rounded-md font-medium">CLP</button>
+        <button data-cur="USD" class="cur px-3 py-1.5 rounded-md font-medium">USD</button>
+      </div>
+      <button id="pdfBtn" class="inline-flex items-center gap-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-semibold text-sm px-4 py-2 transition">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        Generar propuesta PDF
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 grid gap-6 lg:grid-cols-5">
+
+  <!-- ===== Columna de entrada ===== -->
+  <div class="lg:col-span-3 space-y-6">
+
+    <section class="card">
+      <h2 class="h-sec">Cliente</h2>
+      <div class="grid sm:grid-cols-2 gap-4">
+        <div><label class="lbl" for="client">Empresa</label><input id="client" class="fld" placeholder="Ej. Telecom Andes S.A."></div>
+        <div><label class="lbl" for="contact">Contacto</label><input id="contact" class="fld" placeholder="Ej. María Pérez, Gerente Comercial"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="h-sec">Tareas manuales detectadas</h2>
+      <div class="overflow-x-auto -mx-1">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs text-slate-500">
+              <th class="font-medium px-1 pb-2 min-w-[180px]">Tarea</th>
+              <th class="font-medium px-1 pb-2 w-24"><span class="inline-flex items-center gap-1">Veces/sem <span class="tip" tabindex="0" data-tip="Cuántas veces a la semana se ejecuta la tarea por persona.">i</span></span></th>
+              <th class="font-medium px-1 pb-2 w-24"><span class="inline-flex items-center gap-1">Min/vez <span class="tip" tabindex="0" data-tip="Minutos que toma cada ejecución, cronometrados en pantalla durante la auditoría, no estimados de memoria.">i</span></span></th>
+              <th class="font-medium px-1 pb-2 w-24">Personas</th>
+              <th class="font-medium px-1 pb-2 w-20 text-right">h/sem</th>
+              <th class="w-8"></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <button id="add" class="mt-3 text-sm font-medium text-slate-700 hover:text-slate-900 inline-flex items-center gap-1">
+        <span class="text-lg leading-none">+</span> Agregar tarea
+      </button>
+    </section>
+
+    <section class="card">
+      <h2 class="h-sec">Supuestos del cálculo</h2>
+      <div class="grid sm:grid-cols-2 gap-x-6 gap-y-5">
+        <div>
+          <label class="lbl" for="salary"><span>Sueldo bruto mensual promedio (<span class="curLbl"></span>)</span>
+            <span class="tip" tabindex="0" data-tip="Sueldo bruto promedio de las personas que hoy ejecutan las tareas. Fuente: el cliente o rangos de mercado del cargo.">i</span></label>
+          <input id="salary" type="number" min="0" class="fld num">
+        </div>
+        <div>
+          <label class="lbl" for="load">Factor de cargas sociales
+            <span class="tip" tabindex="0" data-tip="Costo real para el empleador sobre el sueldo bruto: cotizaciones del empleador (seguro de cesantía, SIS, mutual), gratificación, vacaciones y beneficios. En Chile suele estar entre 1,25 y 1,40.">i</span></label>
+          <input id="load" type="number" step="0.05" min="1" value="1.3" class="fld num">
+        </div>
+        <div>
+          <label class="lbl" for="auto"><span>Porción automatizable: <b id="autoV" class="text-slate-900"></b></span>
+            <span class="tip" tabindex="0" data-tip="Parte de cada tarea que el flujo ejecuta solo. El resto (excepciones y revisión humana) sigue siendo manual. 80 % es un supuesto conservador.">i</span></label>
+          <input id="auto" type="range" min="30" max="100" value="80" class="w-full accent-slate-800">
+        </div>
+        <div>
+          <label class="lbl" for="growth"><span>Reajuste anual de costos: <b id="growthV" class="text-slate-900"></b></span>
+            <span class="tip" tabindex="0" data-tip="Aumento anual esperado del costo laboral (IPC y reajustes). Se usa solo para proyectar el costo de inacción a 3 años.">i</span></label>
+          <input id="growth" type="range" min="0" max="10" value="4" class="w-full accent-slate-800">
+        </div>
+        <div>
+          <label class="lbl" for="fx">Tipo de cambio (CLP por USD)
+            <span class="tip" tabindex="0" id="fxTip" data-tip="Dólar observado. Se intenta actualizar automáticamente al abrir la página; puedes editarlo.">i</span></label>
+          <input id="fx" type="number" min="1" value="950" class="fld num">
+        </div>
+        <div class="self-end rounded-lg bg-slate-50 border border-slate-200 px-4 py-3 text-sm">
+          <div class="flex items-center gap-1.5 text-slate-500">Costo laboral mensual promedio
+            <span class="tip" tabindex="0" data-tip="Lo que realmente le cuesta a la empresa cada persona al mes: sueldo bruto × factor de cargas sociales.">i</span></div>
+          <div id="laborCost" class="text-lg font-semibold text-slate-900 tabular-nums"></div>
+          <div class="text-slate-500">Costo por hora: <b id="rate" class="text-slate-900 tabular-nums"></b>
+            <span class="tip" tabindex="0" data-tip="Costo laboral mensual ÷ 160 horas laborales al mes.">i</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 class="h-sec">Honorarios <span class="normal-case tracking-normal font-normal text-slate-400">(panel interno)</span></h2>
+      <div class="grid sm:grid-cols-2 gap-x-6 gap-y-5">
+        <div>
+          <label class="lbl" for="fee"><span>% del ahorro del primer año: <b id="feeV" class="text-slate-900"></b></span>
+            <span class="tip" tabindex="0" data-tip="Precio basado en valor: una fracción del ahorro que el cliente obtiene en el primer año. Rango habitual: 10 % a 25 %.">i</span></label>
+          <input id="fee" type="range" min="5" max="30" value="15" class="w-full accent-slate-800">
+        </div>
+        <div>
+          <label class="lbl" for="minFee"><span>Precio mínimo (<span class="curLbl"></span>)</span>
+            <span class="tip" tabindex="0" data-tip="Piso de cobro: el precio nunca baja de este valor, sin importar qué tan pequeña sea la automatización.">i</span></label>
+          <input id="minFee" type="number" min="0" class="fld num">
+        </div>
+      </div>
+      <p id="floorNote" class="hidden mt-4 text-sm rounded-md bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2"></p>
+    </section>
+
+    <details class="card">
+      <summary class="cursor-pointer text-xs font-semibold uppercase tracking-wider text-slate-500">Datos de tu agencia (para el PDF)</summary>
+      <div class="grid sm:grid-cols-2 gap-4 mt-4">
+        <div><label class="lbl" for="agency">Nombre de la agencia</label><input id="agency" class="fld"></div>
+        <div><label class="lbl" for="consultant">Consultor</label><input id="consultant" class="fld"></div>
+        <div><label class="lbl" for="email">Correo / teléfono</label><input id="email" class="fld" placeholder="Opcional"></div>
+        <div>
+          <label class="lbl" for="logo">Logo (PNG o JPG)</label>
+          <div class="flex gap-2">
+            <input id="logo" type="file" accept="image/png,image/jpeg" class="fld py-1.5 file:mr-3 file:rounded file:border-0 file:bg-slate-100 file:px-2 file:py-1 file:text-sm">
+            <button id="logoClear" class="text-sm text-slate-500 hover:text-slate-900 px-2">Quitar</button>
+          </div>
+        </div>
+      </div>
+      <p class="text-xs text-slate-400 mt-3">Se guardan solo en este navegador.</p>
+    </details>
+  </div>
+
+  <!-- ===== Columna de resultados ===== -->
+  <aside class="lg:col-span-2 space-y-6 lg:sticky lg:top-6 self-start">
+
+    <section class="rounded-xl bg-slate-900 text-white p-6 shadow-lg">
+      <div class="flex items-center gap-2 text-sm text-slate-300">
+        Ahorro anual estimado
+        <span class="tip tip-left !border-slate-500 !text-slate-400" tabindex="0" data-tip="Horas recuperadas por semana × costo laboral por hora × 48 semanas laborales (descuenta vacaciones y feriados).">i</span>
+      </div>
+      <div class="mt-1 flex items-baseline gap-2 flex-wrap">
+        <span id="annual" class="text-5xl font-extrabold tracking-tight text-emerald-400 tabular-nums"></span>
+        <span class="curLbl text-sm font-semibold text-slate-400"></span>
+      </div>
+      <div class="mt-5 grid grid-cols-2 gap-3">
+        <div class="rounded-lg bg-slate-800 p-3">
+          <div id="hours" class="text-2xl font-bold tabular-nums"></div>
+          <div class="text-xs text-slate-400">horas recuperadas / semana</div>
+        </div>
+        <div class="rounded-lg bg-slate-800 p-3">
+          <div id="fte" class="text-2xl font-bold tabular-nums"></div>
+          <div class="text-xs text-slate-400 flex items-center gap-1">FTE liberados
+            <span class="tip tip-left !border-slate-500 !text-slate-400" tabindex="0" data-tip="FTE (Full-Time Equivalent): equivalente en personas a jornada completa. Horas recuperadas ÷ 40 horas semanales.">i</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="flex items-start justify-between gap-3">
+        <div>
+          <h2 class="h-sec !mb-1">Costo de inacción
+            <span class="tip" tabindex="0" id="coiTip" data-tip="">i</span></h2>
+          <p class="text-sm text-slate-600">Si no hacen nada, en 3 años pierden</p>
+        </div>
+        <div id="coi3" class="text-2xl font-bold text-slate-900 tabular-nums text-right"></div>
+      </div>
+      <div class="relative mt-4">
+        <svg id="chart" viewBox="0 0 320 170" class="w-full h-auto max-h-60 mx-auto" role="img" aria-label="Pérdida acumulada por año"></svg>
+        <div id="chartTip" class="absolute pointer-events-none hidden rounded-md bg-slate-900 text-white text-xs px-2.5 py-1.5 shadow-lg tabular-nums"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <div class="text-xs text-slate-500">Inversión del proyecto</div>
+          <div id="price" class="text-xl font-semibold tabular-nums"></div>
+        </div>
+        <div>
+          <div class="text-xs text-slate-500">Recuperación de la inversión</div>
+          <div id="payback" class="text-xl font-semibold tabular-nums"></div>
+        </div>
+      </div>
+      <div class="mt-4 pt-4 border-t border-slate-100 flex items-center gap-2 text-sm">
+        <span class="text-slate-500">Retorno en 12 meses</span>
+        <span id="roi" class="ml-auto font-semibold text-emerald-700 tabular-nums"></span>
+      </div>
+      <blockquote id="pitch" class="mt-4 border-l-2 border-emerald-500 bg-slate-50 rounded-r-md px-4 py-3 text-sm text-slate-700 leading-relaxed"></blockquote>
+    </section>
+  </aside>
+</main>
+
+<script>
+/* ---------- Estado ---------- */
+const S = {
+  cur: "CLP",
+  fx: 950,
+  salaryUSD: 1300,
+  minFeeUSD: 1500,
+  rows: [
+    { t: "Cambios de plan en CRM", f: 60, m: 6, p: 3 },
+    { t: "Cruce de reportes ERP y CRM", f: 1, m: 240, p: 2 },
+    { t: "Aprobación de descuentos", f: 40, m: 10, p: 1 }
+  ],
+  logo: null, logoW: 0, logoH: 0
+};
+const WEEKS = 48, HOURS_MONTH = 160;
+const $ = id => document.getElementById(id);
+const store = {
+  get(k) { try { return localStorage.getItem("roi." + k); } catch { return null; } },
+  set(k, v) { try { v == null ? localStorage.removeItem("roi." + k) : localStorage.setItem("roi." + k, v); } catch {} }
+};
+
+/* ---------- Formato ---------- */
+const group = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+const toCur = usd => S.cur === "USD" ? usd : usd * S.fx;
+const fromCur = v => S.cur === "USD" ? v : v / S.fx;
+const money = usd => (S.cur === "USD" ? "US$ " : "$") + group(toCur(usd));
+const moneyShort = usd => {
+  const v = toCur(usd), p = S.cur === "USD" ? "US$ " : "$";
+  if (v >= 1e6) return p + (v / 1e6).toFixed(1).replace(".", ",") + " M";
+  if (v >= 1e4) return p + group(v / 1e3) + " mil";
+  return p + group(v);
+};
+const dec = (n, d = 1) => n.toFixed(d).replace(".", ",");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------- Cálculo ---------- */
+function compute() {
+  const auto = +$("auto").value / 100, fee = +$("fee").value / 100, g = +$("growth").value / 100;
+  const rateUSD = (S.salaryUSD * (+$("load").value || 1)) / HOURS_MONTH;
+  const rawHrs = S.rows.reduce((s, r) => s + (+r.f * +r.m * +r.p) / 60, 0);
+  const hrs = rawHrs * auto;
+  const annual = hrs * rateUSD * WEEKS;
+  const pctPrice = annual * fee;
+  const floored = pctPrice < S.minFeeUSD;
+  const price = Math.max(pctPrice, S.minFeeUSD);
+  const payback = annual > 0 ? price / (annual / 12) : 0;
+  const coi = [1, 2, 3].map(y => { let t = 0; for (let i = 0; i < y; i++) t += annual * Math.pow(1 + g, i); return t; });
+  return { auto, fee, g, rateUSD, hrs, annual, price, floored, payback, coi, roi12: price ? (annual - price) / price : 0 };
+}
+
+/* ---------- Render ---------- */
+function renderRows() {
+  $("rows").innerHTML = S.rows.map((r, i) => `
+    <tr class="border-t border-slate-100">
+      <td class="px-1 py-1.5"><input data-i="${i}" data-k="t" value="${esc(r.t)}" class="fld"></td>
+      <td class="px-1 py-1.5"><input data-i="${i}" data-k="f" type="number" min="0" value="${r.f}" class="fld num"></td>
+      <td class="px-1 py-1.5"><input data-i="${i}" data-k="m" type="number" min="0" value="${r.m}" class="fld num"></td>
+      <td class="px-1 py-1.5"><input data-i="${i}" data-k="p" type="number" min="0" value="${r.p}" class="fld num"></td>
+      <td class="px-1 py-1.5 text-right tabular-nums text-slate-600" data-h="${i}"></td>
+      <td class="px-1 py-1.5 text-center"><button data-del="${i}" aria-label="Eliminar tarea" class="text-slate-400 hover:text-slate-900 px-1">✕</button></td>
+    </tr>`).join("");
+  update();
+}
+
+function syncMoneyInputs() {
+  $("salary").value = Math.round(toCur(S.salaryUSD));
+  $("minFee").value = Math.round(toCur(S.minFeeUSD));
+  document.querySelectorAll(".curLbl").forEach(e => e.textContent = S.cur);
+  document.querySelectorAll(".cur").forEach(b => {
+    const on = b.dataset.cur === S.cur;
+    b.className = "cur px-3 py-1.5 rounded-md font-medium " + (on ? "bg-white text-slate-900" : "text-slate-300 hover:text-white");
+    b.setAttribute("aria-pressed", on);
+  });
+}
+
+function update() {
+  const R = compute();
+  S.rows.forEach((r, i) => { const c = document.querySelector(`[data-h="${i}"]`); if (c) c.textContent = dec((r.f * r.m * r.p) / 60); });
+  $("autoV").textContent = Math.round(R.auto * 100) + " %";
+  $("feeV").textContent = Math.round(R.fee * 100) + " %";
+  $("growthV").textContent = Math.round(R.g * 100) + " %";
+  $("rate").textContent = money(R.rateUSD);
+  $("laborCost").textContent = money(R.rateUSD * HOURS_MONTH);
+  $("annual").textContent = money(R.annual);
+  $("hours").textContent = dec(R.hrs);
+  $("fte").textContent = dec(R.hrs / 40);
+  $("price").textContent = money(R.price);
+  $("payback").textContent = R.annual > 0 ? dec(R.payback) + " meses" : "–";
+  $("roi").textContent = R.annual > 0 ? (R.roi12 >= 0 ? "+" : "") + Math.round(R.roi12 * 100) + " %" : "–";
+  $("coi3").textContent = money(R.coi[2]);
+  $("coiTip").dataset.tip = `Ahorro que no se captura, acumulado año a año, con un reajuste anual de costos de ${Math.round(R.g * 100)} %.`;
+  const fn = $("floorNote");
+  fn.classList.toggle("hidden", !R.floored || R.annual === 0);
+  fn.textContent = `Se aplica el precio mínimo: el ${Math.round(R.fee * 100)} % del ahorro serían ${money(R.annual * R.fee)}, por debajo del piso de ${money(S.minFeeUSD)}.`;
+  $("pitch").textContent = R.annual > 0
+    ? `"Hoy estas tareas les cuestan ${money(R.annual)} al año, el equivalente a ${dec(R.hrs / 40)} FTE (personas a jornada completa). ` +
+      `Con una inversión de ${money(R.price)} la recuperan en ${dec(R.payback)} meses. Si no hacen nada, en 3 años habrán perdido ${money(R.coi[2])}."`
+    : "Agrega tareas para calcular.";
+  drawChart(R.coi);
+  $("agencyTitle").textContent = $("agency").value || "NexoOps";
+}
+
+/* ---------- Gráfico de costo de inacción (acumulado) ---------- */
+function drawChart(coi) {
+  const W = 320, H = 170, top = 26, bottom = 24, left = 8, right = 8;
+  const max = Math.max(...coi, 1), plotH = H - top - bottom;
+  const slot = (W - left - right) / 3, bw = Math.min(56, slot * 0.5);
+  let svg = `<line x1="${left}" x2="${W - right}" y1="${H - bottom}" y2="${H - bottom}" stroke="#cbd5e1" stroke-width="1"/>`;
+  coi.forEach((v, i) => {
+    const h = Math.max(v / max * plotH, v > 0 ? 2 : 0), x = left + slot * i + (slot - bw) / 2, y = H - bottom - h, r = Math.min(4, h);
+    const fill = i === 2 ? "#0f172a" : "#64748b";
+    svg += `<path d="M${x},${H - bottom} V${y + r} Q${x},${y} ${x + r},${y} H${x + bw - r} Q${x + bw},${y} ${x + bw},${y + r} V${H - bottom} Z" fill="${fill}"/>`;
+    svg += `<text x="${x + bw / 2}" y="${y - 8}" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a" font-family="Inter,sans-serif">${moneyShort(v)}</text>`;
+    svg += `<text x="${x + bw / 2}" y="${H - 7}" text-anchor="middle" font-size="11" fill="#64748b" font-family="Inter,sans-serif">Año ${i + 1}</text>`;
+    svg += `<rect x="${left + slot * i}" y="0" width="${slot}" height="${H}" fill="transparent" data-bar="${i}" data-x="${x + bw / 2}" data-y="${y}"/>`;
+  });
+  $("chart").innerHTML = svg;
+}
+$("chart").addEventListener("mousemove", e => {
+  const t = e.target.closest("[data-bar]"), tip = $("chartTip");
+  if (!t) { tip.classList.add("hidden"); return; }
+  const i = +t.dataset.bar, R = compute(), box = $("chart").getBoundingClientRect(), k = box.width / 320;
+  tip.innerHTML = `<div class="font-semibold">Acumulado al año ${i + 1}</div><div>${money(R.coi[i])}</div>`;
+  tip.classList.remove("hidden");
+  tip.style.left = Math.min(Math.max(0, t.dataset.x * k - tip.offsetWidth / 2), box.width - tip.offsetWidth) + "px";
+  tip.style.top = Math.max(0, t.dataset.y * k - tip.offsetHeight - 26) + "px";
+});
+$("chart").addEventListener("mouseleave", () => $("chartTip").classList.add("hidden"));
+
+/* ---------- Eventos ---------- */
+$("rows").addEventListener("input", e => {
+  const { i, k } = e.target.dataset; if (i === undefined) return;
+  S.rows[i][k] = k === "t" ? e.target.value : Math.max(0, +e.target.value || 0);
+  update();
+});
+$("rows").addEventListener("click", e => {
+  const d = e.target.closest("[data-del]"); if (d) { S.rows.splice(+d.dataset.del, 1); renderRows(); }
+});
+$("add").onclick = () => { S.rows.push({ t: "Nueva tarea", f: 10, m: 5, p: 1 }); renderRows(); };
+$("salary").addEventListener("input", e => { S.salaryUSD = fromCur(+e.target.value || 0); update(); });
+$("minFee").addEventListener("input", e => { S.minFeeUSD = fromCur(+e.target.value || 0); update(); });
+$("fx").addEventListener("input", e => {
+  const v = +e.target.value; if (v > 0) { S.fx = v; if (S.cur === "CLP") syncMoneyInputs(); update(); }
+});
+["load", "auto", "fee", "growth"].forEach(id => $(id).addEventListener("input", update));
+document.querySelectorAll(".cur").forEach(b => b.onclick = () => { S.cur = b.dataset.cur; store.set("cur", S.cur); syncMoneyInputs(); update(); });
+
+["agency", "consultant", "email"].forEach(id => $(id).addEventListener("input", e => { store.set(id, e.target.value); update(); }));
+function showLogo() {
+  $("logoPreview").classList.toggle("hidden", !S.logo);
+  $("logoFallback").classList.toggle("hidden", !!S.logo);
+  if (S.logo) $("logoPreview").src = S.logo;
+}
+function loadLogo(dataUrl) {
+  const img = new Image();
+  img.onload = () => { S.logo = dataUrl; S.logoW = img.naturalWidth; S.logoH = img.naturalHeight; showLogo(); };
+  img.src = dataUrl;
+}
+$("logo").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { loadLogo(rd.result); store.set("logo", rd.result); };
+  rd.readAsDataURL(f);
+});
+$("logoClear").onclick = () => { S.logo = null; store.set("logo", null); $("logo").value = ""; showLogo(); };
+
+/* ---------- Generador de PDF ---------- */
+$("pdfBtn").onclick = () => {
+  if (!window.jspdf) { alert("No se pudo cargar el generador de PDF. Revisa tu conexión a internet y recarga la página."); return; }
+  const R = compute(), { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: "mm", format: "a4" });
+  const W = 210, M = 18;
+  const C = { navy: [15, 23, 42], slate: [71, 85, 105], light: [148, 163, 184], line: [226, 232, 240], bg: [241, 245, 249], em: [5, 150, 105] };
+  const client = $("client").value.trim() || "Su empresa";
+  const agency = $("agency").value.trim() || "NexoOps";
+  const consultant = $("consultant").value.trim();
+  const contactInfo = $("email").value.trim();
+  const today = new Date().toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" });
+  const cur = S.cur === "USD" ? "USD" : "CLP";
+
+  // Encabezado
+  doc.setFillColor(...C.navy); doc.rect(0, 0, W, 30, "F");
+  let tx = M;
+  if (S.logo) {
+    const h = 14, w = Math.min(45, h * S.logoW / S.logoH);
+    doc.setFillColor(255, 255, 255); doc.roundedRect(M - 1.5, 8 - 1.5, w + 3, h + 3, 1.5, 1.5, "F");
+    doc.addImage(S.logo, S.logo.startsWith("data:image/png") ? "PNG" : "JPEG", M, 8, w, h);
+    tx = M + w + 6;
+  }
+  doc.setTextColor(255, 255, 255); doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.text(agency, tx, 14.5);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...C.light);
+  doc.text("Propuesta de automatización de procesos", tx, 20.5);
+  doc.text(today, W - M, 14.5, { align: "right" });
+
+  // Título
+  let y = 43;
+  doc.setTextColor(...C.navy); doc.setFont("helvetica", "bold"); doc.setFontSize(20);
+  doc.text(`Propuesta para ${client}`, M, y);
+  const who = $("contact").value.trim();
+  if (who) { y += 7; doc.setFont("helvetica", "normal"); doc.setFontSize(10); doc.setTextColor(...C.slate); doc.text(`Atención: ${who}`, M, y); }
+
+  // Bloque héroe: ahorro anual
+  y += 8;
+  doc.setFillColor(...C.navy); doc.roundedRect(M, y, W - 2 * M, 34, 3, 3, "F");
+  doc.setTextColor(...C.light); doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  doc.text("AHORRO ANUAL ESTIMADO", M + 8, y + 9);
+  doc.setTextColor(52, 211, 153); doc.setFont("helvetica", "bold"); doc.setFontSize(30);
+  doc.text(`${money(R.annual)} ${cur}`, M + 8, y + 22);
+  doc.setTextColor(203, 213, 225); doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+  doc.text(`${dec(R.hrs)} horas recuperadas por semana  ·  ${dec(R.hrs / 40)} FTE liberados (Full-Time Equivalent)`, M + 8, y + 29);
+
+  // KPIs
+  y += 40;
+  const kw = (W - 2 * M - 8) / 3;
+  [["Inversión", `${money(R.price)} ${cur}`], ["Recuperación", `${dec(R.payback)} meses`], ["Retorno en 12 meses", `${R.roi12 >= 0 ? "+" : ""}${Math.round(R.roi12 * 100)} %`]]
+    .forEach(([l, v], i) => {
+      const x = M + i * (kw + 4);
+      doc.setFillColor(...C.bg); doc.roundedRect(x, y, kw, 18, 2, 2, "F");
+      doc.setFontSize(8.5); doc.setTextColor(...C.slate); doc.setFont("helvetica", "normal"); doc.text(l.toUpperCase(), x + 5, y + 7);
+      doc.setFontSize(13); doc.setTextColor(...C.navy); doc.setFont("helvetica", "bold"); doc.text(v, x + 5, y + 14);
+    });
+
+  // Tabla de tareas
+  y += 27;
+  doc.setFontSize(12); doc.setTextColor(...C.navy); doc.setFont("helvetica", "bold");
+  doc.text("Tareas analizadas", M, y); y += 6;
+  const cols = [{ h: "Tarea", x: M + 2, a: "left" }, { h: "Veces/sem", x: 118, a: "right" }, { h: "Min/vez", x: 138, a: "right" }, { h: "Personas", x: 158, a: "right" }, { h: "Horas/sem", x: W - M - 2, a: "right" }];
+  doc.setFillColor(...C.bg); doc.rect(M, y, W - 2 * M, 8, "F");
+  doc.setFontSize(8.5); doc.setTextColor(...C.slate);
+  cols.forEach(c => doc.text(c.h, c.x, y + 5.5, { align: c.a }));
+  y += 8; doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...C.navy);
+  S.rows.forEach(r => {
+    const name = doc.splitTextToSize(r.t || "-", 88)[0];
+    [name, String(r.f), String(r.m), String(r.p), dec((r.f * r.m * r.p) / 60)].forEach((v, i) => doc.text(v, cols[i].x, y + 6, { align: cols[i].a }));
+    y += 9; doc.setDrawColor(...C.line); doc.line(M, y, W - M, y);
+  });
+  doc.setFont("helvetica", "bold");
+  doc.text("Total automatizable", M + 2, y + 6);
+  doc.text(`${dec(R.hrs)} h (${Math.round(R.auto * 100)} %)`, W - M - 2, y + 6, { align: "right" });
+  y += 16;
+
+  // Costo de inacción
+  if (y > 225) { doc.addPage(); y = 24; }
+  doc.setFontSize(12); doc.setTextColor(...C.navy); doc.text("Costo de no hacer nada", M, y);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(...C.slate);
+  doc.text(`Pérdida acumulada si el proceso sigue siendo manual (reajuste anual de costos: ${Math.round(R.g * 100)} %).`, M, y + 6);
+  y += 12;
+  const chH = 26, bw = 26, max = Math.max(...R.coi, 1);
+  R.coi.forEach((v, i) => {
+    const h = v / max * chH, x = M + 6 + i * 44;
+    doc.setFillColor(...(i === 2 ? C.navy : [100, 116, 139])); doc.rect(x, y + chH - h + 6, bw, h, "F");
+    doc.setFontSize(9); doc.setTextColor(...C.navy); doc.setFont("helvetica", "bold");
+    doc.text(moneyShort(v), x + bw / 2, y + chH - h + 3.5, { align: "center" });
+    doc.setFont("helvetica", "normal"); doc.setTextColor(...C.slate); doc.text(`Año ${i + 1}`, x + bw / 2, y + chH + 11, { align: "center" });
+  });
+  doc.setDrawColor(...C.light); doc.line(M, y + chH + 6, M + 138, y + chH + 6);
+  doc.setFillColor(254, 242, 242); doc.roundedRect(M + 142, y + 6, W - 2 * M - 142, chH, 2, 2, "F");
+  doc.setFontSize(8.5); doc.setTextColor(153, 27, 27); doc.text("EN 3 AÑOS", M + 146, y + 14);
+  doc.setFontSize(12); doc.setFont("helvetica", "bold");
+  doc.text(doc.splitTextToSize(money(R.coi[2]), W - 2 * M - 150), M + 146, y + 22);
+  y += chH + 20;
+
+  // Supuestos y garantía
+  if (y > 250) { doc.addPage(); y = 24; }
+  doc.setFontSize(12); doc.setTextColor(...C.navy); doc.setFont("helvetica", "bold"); doc.text("Supuestos del cálculo", M, y);
+  doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(...C.slate);
+  const load = +$("load").value;
+  const lines = [
+    `Costo laboral mensual promedio: ${money(R.rateUSD * HOURS_MONTH)} ${cur} (sueldo bruto ${money(S.salaryUSD)} × factor de cargas sociales ${dec(load, 2)})  ·  costo por hora ${money(R.rateUSD)}.`,
+    `Porción automatizable de cada tarea: ${Math.round(R.auto * 100)} %. Año laboral de ${WEEKS} semanas y ${HOURS_MONTH} horas al mes.`,
+    S.cur === "CLP" ? `Tipo de cambio de referencia: $${group(S.fx)} CLP por USD.` : "",
+    "Garantía: si a los 30 días de la puesta en producción el ahorro medido es menor al 70 % del estimado, seguimos trabajando sin costo hasta lograrlo."
+  ].filter(Boolean);
+  y += 6;
+  lines.forEach(l => { const w = doc.splitTextToSize("•  " + l, W - 2 * M); doc.text(w, M, y); y += w.length * 4.6 + 1; });
+
+  // Pie
+  const foot = [agency.includes(consultant) ? "" : consultant, agency, contactInfo].filter(Boolean).join("  ·  ");
+  const pages = doc.getNumberOfPages();
+  for (let p = 1; p <= pages; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(...C.line); doc.line(M, 283, W - M, 283);
+    doc.setFontSize(8); doc.setTextColor(...C.light); doc.setFont("helvetica", "normal");
+    doc.text(foot, M, 288);
+    doc.text(`Página ${p} de ${pages}`, W - M, 288, { align: "right" });
+  }
+
+  const slug = client.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+  doc.save(`Propuesta-${slug || "cliente"}-${new Date().toISOString().slice(0, 10)}.pdf`);
+};
+
+/* ---------- Inicio ---------- */
+S.cur = store.get("cur") || "CLP";
+$("agency").value = store.get("agency") || "NexoOps";
+$("consultant").value = store.get("consultant") || "Pablo Oñate";
+$("email").value = store.get("email") || "";
+const savedLogo = store.get("logo"); if (savedLogo) loadLogo(savedLogo);
+syncMoneyInputs();
+renderRows();
+
+// Dólar observado del día (mindicador.cl). Si falla, se queda el valor manual.
+fetch("https://mindicador.cl/api/dolar").then(r => r.json()).then(d => {
+  const s = d && d.serie && d.serie[0]; if (!s || !(s.valor > 0)) return;
+  S.fx = Math.round(s.valor); $("fx").value = S.fx;
+  $("fxTip").dataset.tip = `Dólar observado del ${new Date(s.fecha).toLocaleDateString("es-CL")} según mindicador.cl (Banco Central de Chile). Puedes editarlo.`;
+  syncMoneyInputs(); update();
+}).catch(() => {});
+</script>
+</body>
+</html>
